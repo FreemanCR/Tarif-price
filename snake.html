@@ -93,7 +93,6 @@
       position: relative;
       width: 100%;
       max-width: 480px;
-      max-width: min(480px, calc(100dvh - 270px));
       /* Absorb leftover height evenly above and below, so the board sits
          optically centred while the pad stays in thumb reach at the bottom. */
       margin: auto 0;
@@ -292,6 +291,24 @@
         grid-template-rows: repeat(2, 58px);
       }
     }
+
+    /* Landscape and other very short viewports: shrink the chrome so the
+       board still fits without the pad running off the bottom. */
+    @media (max-height: 520px) {
+      body {
+        gap: 6px;
+      }
+
+      .bar {
+        min-height: 26px;
+      }
+
+      .pad {
+        grid-template-columns: repeat(3, 46px);
+        grid-template-rows: repeat(2, 46px);
+        gap: 6px;
+      }
+    }
   </style>
 </head>
 
@@ -335,13 +352,15 @@
   </div>
 
   <script>
-    var CELLS = 20;
+    var COLS = 20;
+    var ROWS = 20;
+    var MAX_ROWS = 34;
     var FOOD_PER_LEVEL = 5;
     var COMBO_TICKS = 45;
     var COMBO_MAX = 5;
     var BONUS_TTL = 70;
     var POWER_TTL = 90;
-    var MAX_OBSTACLES = 46;
+    var OBSTACLE_SHARE = 0.115;
 
     // Each mode changes speed, the speed ramp, whether walls kill, and how
     // many blocks the board grows per level.
@@ -397,10 +416,12 @@
     var suitRow = document.getElementById("suit-row");
     var suitsEl = document.getElementById("suits");
     var pad = document.getElementById("pad");
+    var boardWrap = document.querySelector(".board-wrap");
     var playButton = document.getElementById("play");
     var changeModeButton = document.getElementById("change-mode");
 
     var cell = 20;
+    var lastSize = 0;
     var mode = readStore("snake-mode", "normal");
     if (!MODES[mode]) {
       mode = "normal";
@@ -448,7 +469,7 @@
     /* ---------- board helpers ---------- */
 
     function key(x, y) {
-      return y * CELLS + x;
+      return y * COLS + x;
     }
 
     function isBlock(x, y) {
@@ -470,7 +491,7 @@
     }
 
     function wrapped(x, y) {
-      return { x: (x + CELLS) % CELLS, y: (y + CELLS) % CELLS };
+      return { x: (x + COLS) % COLS, y: (y + ROWS) % ROWS };
     }
 
     // Flood fill from the head so food and blocks only ever land in the part of
@@ -492,7 +513,7 @@
             var w = wrapped(nx, ny);
             nx = w.x;
             ny = w.y;
-          } else if (nx < 0 || ny < 0 || nx >= CELLS || ny >= CELLS) {
+          } else if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) {
             continue;
           }
           if (seen[key(nx, ny)]) {
@@ -537,7 +558,8 @@
 
     function addBlocks(count) {
       var head = snake[snake.length - 1];
-      for (var n = 0; n < count && blocks.length < MAX_OBSTACLES; n++) {
+      var cap = Math.round(COLS * ROWS * OBSTACLE_SHARE);
+      for (var n = 0; n < count && blocks.length < cap; n++) {
         var open = reachable(null);
         var before = open.length;
         var candidates = open.filter(function (c) {
@@ -566,7 +588,8 @@
     /* ---------- game flow ---------- */
 
     function start() {
-      snake = [{ x: 7, y: 10 }, { x: 8, y: 10 }, { x: 9, y: 10 }];
+      var midY = Math.floor(ROWS / 2);
+      snake = [{ x: 7, y: midY }, { x: 8, y: midY }, { x: 9, y: midY }];
       dir = { x: 1, y: 0 };
       nextDir = dir;
       blocks = [];
@@ -609,7 +632,7 @@
 
       if (MODES[mode].wrap || phasing) {
         next = wrapped(next.x, next.y);
-      } else if (next.x < 0 || next.y < 0 || next.x >= CELLS || next.y >= CELLS) {
+      } else if (next.x < 0 || next.y < 0 || next.x >= COLS || next.y >= ROWS) {
         return gameOver("You hit the wall.");
       }
 
@@ -748,6 +771,7 @@
       syncHud();
       buzz([40, 60, 40]);
 
+      layoutBoard();
       overlayTitle.textContent = record ? "New best!" : "Game over";
       overlayText.textContent = reason + " " + MODES[mode].label + " — " +
         score + " points, level " + level + ", " + eaten + " eaten.";
@@ -825,16 +849,48 @@
 
     /* ---------- rendering ---------- */
 
-    function resize() {
-      var size = Math.floor(canvas.getBoundingClientRect().width);
-      if (!size) {
+    function layoutBoard() {
+      var cs = getComputedStyle(document.body);
+      var gap = parseFloat(cs.rowGap) || 10;
+      var used = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + gap * 3;
+      var bars = document.querySelectorAll(".bar");
+      for (var i = 0; i < bars.length; i++) {
+        used += bars[i].getBoundingClientRect().height;
+      }
+      used += pad.getBoundingClientRect().height;
+
+      var availH = window.innerHeight - used - 4;      // 4px of canvas border
+      var availW = Math.min(480, document.documentElement.clientWidth -
+        parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
+      if (!isFinite(availH) || !isFinite(availW) || availW <= 0) {
         return;
       }
+      availH = Math.max(160, availH);
+
+      // Fill the screen height with extra rows, but never reshape the board
+      // under a live snake.
+      if (!running) {
+        ROWS = Math.max(COLS, Math.min(MAX_ROWS, Math.floor(availH / (availW / COLS))));
+      }
+      boardWrap.style.width = Math.max(120, Math.floor(Math.min(availW, availH * COLS / ROWS))) + "px";
+      canvas.style.aspectRatio = COLS + " / " + ROWS;
+      lastSize = 0;
+      resize();
+    }
+
+    function resize() {
+      var size = Math.floor(canvas.getBoundingClientRect().width);
+      if (!size || size === lastSize) {
+        return;
+      }
+      lastSize = size;
       var dpr = window.devicePixelRatio || 1;
       canvas.width = Math.floor(size * dpr);
       canvas.height = Math.floor(size * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      cell = size / CELLS;
+      cell = size / COLS;
+      canvas.height = Math.floor(size * (ROWS / COLS) * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       draw();
     }
 
@@ -882,19 +938,22 @@
       if (!snake) {
         return;
       }
-      var size = CELLS * cell;
-      ctx.clearRect(0, 0, size, size);
+      var boardW = COLS * cell;
+      var boardH = ROWS * cell;
+      ctx.clearRect(0, 0, boardW, boardH);
 
       ctx.strokeStyle = "#1c2936";
       ctx.lineWidth = 1;
-      for (var g = 1; g < CELLS; g++) {
-        ctx.beginPath();
-        ctx.moveTo(g * cell, 0);
-        ctx.lineTo(g * cell, size);
-        ctx.moveTo(0, g * cell);
-        ctx.lineTo(size, g * cell);
-        ctx.stroke();
+      ctx.beginPath();
+      for (var gx = 1; gx < COLS; gx++) {
+        ctx.moveTo(gx * cell, 0);
+        ctx.lineTo(gx * cell, boardH);
       }
+      for (var gy = 1; gy < ROWS; gy++) {
+        ctx.moveTo(0, gy * cell);
+        ctx.lineTo(boardW, gy * cell);
+      }
+      ctx.stroke();
 
       for (var b = 0; b < blocks.length; b++) {
         ctx.fillStyle = "#41525f";
@@ -941,8 +1000,14 @@
 
     /* ---------- main loop ---------- */
 
+    var sizeCheck = 0;
+
     function frame(timestamp) {
       requestAnimationFrame(frame);
+      if (++sizeCheck >= 15) {
+        sizeCheck = 0;
+        resize();
+      }
       if (!running || paused) {
         lastFrame = 0;
         return;
@@ -1094,21 +1159,32 @@
       }
     });
 
-    window.addEventListener("resize", resize);
-    window.addEventListener("orientationchange", resize);
+    window.addEventListener("resize", layoutBoard);
+    window.addEventListener("orientationchange", layoutBoard);
+    window.addEventListener("load", layoutBoard);
+    if (window.ResizeObserver) {
+      new ResizeObserver(resize).observe(canvas);
+    }
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", layoutBoard);
+    }
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(layoutBoard);
+    }
 
     buildModes();
     buildSuits();
     // Idle board behind the menu overlay.
-    snake = [{ x: 7, y: 10 }, { x: 8, y: 10 }, { x: 9, y: 10 }];
+    var startY = Math.floor(ROWS / 2);
+    snake = [{ x: 7, y: startY }, { x: 8, y: startY }, { x: 9, y: startY }];
     dir = { x: 1, y: 0 };
     blocks = [];
-    food = { x: 13, y: 10 };
+    food = { x: 13, y: startY };
     effects = { ghost: 0, slow: 0 };
     score = 0;
     level = 1;
     combo = 1;
-    resize();
+    layoutBoard();
     showMenu();
     requestAnimationFrame(frame);
   </script>
