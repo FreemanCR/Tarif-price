@@ -2,14 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>THE MAZE — first-person horror</title>
 <style>
   :root { --ink:#c9c4bb; }
   * { box-sizing:border-box; }
   html,body { margin:0; height:100%; background:#000; overflow:hidden;
               font-family:"Courier New",Courier,monospace; color:var(--ink); }
-  canvas { display:block; }
+  /* no scrolling, pinch-zoom, double-tap-zoom, text selection or tap flash on touch devices */
+  html,body { touch-action:none; overscroll-behavior:none; -webkit-user-select:none; user-select:none;
+              -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; }
+  canvas { display:block; touch-action:none; }
 
   /* ---- vignette + red proximity pulse (cheap, DOM-based, no post-processing) ---- */
   #vignette, #redpulse, #damage {
@@ -19,20 +26,45 @@
   #redpulse { box-shadow: inset 0 0 15vw 1vw rgba(145,0,0,.85); opacity:0; transition:none; }
 
   /* ---- HUD ---- */
-  #hud { position:fixed; left:18px; bottom:16px; z-index:6; width:230px;
-         text-shadow:0 0 6px #000; opacity:.85; user-select:none; }
+  #hud { position:fixed; z-index:6; width:230px; text-shadow:0 0 6px #000; opacity:.85; user-select:none;
+         pointer-events:none;
+         left:calc(18px + env(safe-area-inset-left)); bottom:calc(16px + env(safe-area-inset-bottom)); }
   #hud .row { margin-bottom:9px; }
   #hud .lbl { font-size:11px; letter-spacing:2px; opacity:.7; margin-bottom:3px; }
   .bar { height:7px; background:rgba(255,255,255,.09); border:1px solid rgba(255,255,255,.18); }
   .bar > i { display:block; height:100%; width:100%; transition:width .08s linear; }
   #staminaFill { background:#7fa4b8; }
   #batteryFill { background:#d8c56a; }
-  #clock { position:fixed; right:20px; top:16px; z-index:6; font-size:15px;
-           letter-spacing:3px; opacity:.6; text-shadow:0 0 6px #000; }
+  #clock { position:fixed; z-index:6; font-size:15px; letter-spacing:3px; opacity:.6; text-shadow:0 0 6px #000;
+           pointer-events:none;
+           right:calc(20px + env(safe-area-inset-right)); top:calc(16px + env(safe-area-inset-top)); }
   #hint { position:fixed; left:0; right:0; bottom:70px; text-align:center; z-index:6;
           font-size:14px; letter-spacing:2px; opacity:0; transition:opacity .4s; text-shadow:0 0 8px #000; }
   #crosshair { position:fixed; left:50%; top:50%; width:3px; height:3px; margin:-1px 0 0 -1px;
                background:rgba(255,255,255,.25); z-index:6; }
+
+  /* ---- touch controls (only mounted on coarse-pointer devices) ---- */
+  #stick { position:fixed; z-index:7; width:120px; height:120px; margin:-60px 0 0 -60px;
+           border:1px solid rgba(255,255,255,.22); border-radius:50%; display:none;
+           background:radial-gradient(circle, rgba(255,255,255,.06) 0%, rgba(255,255,255,0) 70%);
+           pointer-events:none; }
+  #stick.on { display:block; }
+  #stick.sprint { border-color:rgba(180,210,255,.6); }
+  #knob  { position:absolute; left:50%; top:50%; width:52px; height:52px; margin:-26px 0 0 -26px;
+           border-radius:50%; background:rgba(230,235,245,.22); border:1px solid rgba(255,255,255,.35); }
+  #stick.sprint #knob { background:rgba(190,215,255,.4); }
+  #pauseBtn { position:fixed; z-index:8; display:none; width:44px; height:44px; line-height:42px;
+              text-align:center; font-size:15px; letter-spacing:2px; color:rgba(232,226,214,.55);
+              border:1px solid rgba(232,226,214,.25); background:rgba(0,0,0,.35); border-radius:4px;
+              left:calc(14px + env(safe-area-inset-left)); top:calc(14px + env(safe-area-inset-top));
+              touch-action:manipulation; }
+  body.touch #pauseBtn { display:block; }
+  body.touch #crosshair { opacity:.5; }
+  /* the HUD is thumb-sized on a phone, and the bars sit clear of the left stick */
+  body.touch #hud { width:min(42vw,220px); bottom:auto; top:calc(14px + env(safe-area-inset-top));
+                    left:calc(66px + env(safe-area-inset-left)); }
+  body.touch .bar { height:9px; }
+  button { touch-action:manipulation; }
 
   /* ---- full screen overlays ---- */
   .screen { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column;
@@ -57,6 +89,8 @@
 <div id="vignette"></div>
 <div id="redpulse"></div>
 <div id="crosshair"></div>
+<div id="stick"><div id="knob"></div></div>
+<div id="pauseBtn">❚❚</div>
 
 <div id="hud">
   <div class="row"><div class="lbl">STAMINA</div><div class="bar"><i id="staminaFill"></i></div></div>
@@ -69,7 +103,7 @@
   <h1>THE MAZE</h1>
   <p>Something else is in here with you. Find the way out before it finds you.
      Follow the dim green light. Batteries lie in the dead ends.</p>
-  <div class="keys">WASD MOVE &nbsp;·&nbsp; MOUSE LOOK &nbsp;·&nbsp; SHIFT SPRINT &nbsp;·&nbsp; ESC PAUSE</div>
+  <div class="keys" id="controlHint">WASD MOVE &nbsp;·&nbsp; MOUSE LOOK &nbsp;·&nbsp; SHIFT SPRINT &nbsp;·&nbsp; ESC PAUSE</div>
   <p id="cdnFail" style="display:none;color:#b45">Three.js could not be fetched from the CDN.
      Check the connection and reload the page.</p>
   <button id="startBtn">ENTER</button>
@@ -135,6 +169,14 @@ const MON_PATROL = 2.6, MON_HUNT = 4.7, MON_SEARCH = 3.5;  // slower than sprint
 const SIGHT_RANGE= 15, HEAR_SPRINT = 20, CATCH_DIST = 1.15;
 const MIN_SPAWN_CELLS = 15;       // monster never spawns within this many maze cells of the player
 const FOG_DENSITY= 0.062;
+
+// Touch devices get an on-screen thumbstick + drag-to-look instead of pointer lock.
+const IS_TOUCH   = matchMedia('(pointer: coarse)').matches ||
+                  (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches);
+const STICK_R    = 58;        // px from the stick origin that counts as full deflection
+const SPRINT_MAG = 0.92;      // push the stick past this and the player sprints
+const LOOK_SENS  = 0.0034;    // radians of camera turn per pixel dragged
+const HFOV       = 100;       // horizontal field of view (deg) held constant across aspects
 
 const clamp = (v,a,b) => v < a ? a : v > b ? b : v;
 const lerp  = (a,b,t) => a + (b-a)*t;
@@ -476,7 +518,11 @@ let sfx = null;
    RENDERER / SCENE
    ========================================================================== */
 const renderer = new THREE.WebGLRenderer({ antialias:false, powerPreference:'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));   // keep the fill rate sane -> 60fps
+// Phones ship 3x displays that no mobile GPU wants to shade at 60fps, so the buffer starts
+// small there and `autoScale()` below trades resolution for frame rate at runtime.
+let renderScale = IS_TOUCH ? 0.72 : 1;
+const basePixelRatio = () => Math.min(devicePixelRatio || 1, 1.5);
+renderer.setPixelRatio(basePixelRatio() * renderScale);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = false;                        // no shadow maps anywhere (see monster decal)
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -493,14 +539,115 @@ scene.add(camera);   // camera lives in the graph so the flashlight (its child) 
 
 const controls = new PointerLockControls(camera, renderer.domElement);
 
+// Hold the horizontal field of view steady instead of the vertical one, so a phone held
+// upright shows the same width of corridor as a laptop instead of a keyhole.
+function applyViewport(){
+  const w = innerWidth, h = innerHeight;
+  camera.aspect = w / h;
+  const vfov = 2 * Math.atan(Math.tan(HFOV*Math.PI/360) / camera.aspect) * 180/Math.PI;
+  camera.fov = clamp(vfov, 55, 106);
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(basePixelRatio() * renderScale);
+  renderer.setSize(w, h);
+}
+applyViewport();
+
+// Watch the frame time and walk the render scale up or down to hold ~60fps.
+const perf = { acc:0, frames:0, next:2 };
+function autoScale(dt){
+  perf.acc += dt; perf.frames++;
+  perf.next -= dt;
+  if (perf.next > 0 || perf.frames < 20) return;
+  const avg = perf.acc / perf.frames;
+  perf.acc = 0; perf.frames = 0; perf.next = 1.5;
+  let s = renderScale;
+  if (avg > 0.021 && s > 0.5) s -= 0.12;          // slower than ~48fps: shed pixels
+  else if (avg < 0.0135 && s < 1) s += 0.08;      // comfortably above 74fps: take some back
+  s = clamp(+s.toFixed(2), 0.5, 1);
+  if (s !== renderScale){ renderScale = s; applyViewport(); }
+}
+
+/* ==========================================================================
+   TOUCH INPUT — left thumb drives a floating stick, right thumb looks around.
+   Mouse + keyboard still work; this is additive, not a separate mode.
+   ========================================================================== */
+const look = { yaw:0, pitch:0 };                  // authoritative on touch devices
+const tMove = { id:null, ox:0, oy:0, x:0, y:0, mag:0 };
+const tLook = { id:null, x:0, y:0 };
+const stickEl = document.getElementById('stick');
+const knobEl  = document.getElementById('knob');
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch(e){} };
+
+function stickReset(){
+  tMove.id = null; tMove.x = tMove.y = tMove.mag = 0;
+  stickEl.classList.remove('on','sprint');
+}
+function releaseInput(){ stickReset(); tLook.id = null; for (const k in keys) keys[k] = false; }
+
+function onTouchStart(e){
+  if (state !== 'play' || e.target !== renderer.domElement) return;
+  for (let i=0;i<e.changedTouches.length;i++){
+    const t = e.changedTouches[i];
+    if (t.clientX < innerWidth*0.5 && tMove.id === null){
+      // the stick spawns wherever the thumb lands, so there is nothing to aim for
+      tMove.id = t.identifier; tMove.ox = t.clientX; tMove.oy = t.clientY;
+      tMove.x = tMove.y = tMove.mag = 0;
+      stickEl.style.left = t.clientX + 'px';
+      stickEl.style.top  = t.clientY + 'px';
+      stickEl.classList.add('on');
+      knobEl.style.transform = 'translate(0px,0px)';
+    } else if (tLook.id === null){
+      tLook.id = t.identifier; tLook.x = t.clientX; tLook.y = t.clientY;
+    }
+  }
+  e.preventDefault();
+}
+function onTouchMove(e){
+  if (state !== 'play') return;
+  for (let i=0;i<e.changedTouches.length;i++){
+    const t = e.changedTouches[i];
+    if (t.identifier === tMove.id){
+      let dx = t.clientX - tMove.ox, dy = t.clientY - tMove.oy;
+      const len = Math.hypot(dx,dy);
+      if (len > STICK_R){ dx *= STICK_R/len; dy *= STICK_R/len; }   // clamp into the ring
+      tMove.x = dx/STICK_R; tMove.y = dy/STICK_R;
+      tMove.mag = Math.min(1, len/STICK_R);
+      knobEl.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)';
+      stickEl.classList.toggle('sprint', tMove.mag > SPRINT_MAG && player.stamina > 4);
+    } else if (t.identifier === tLook.id){
+      look.yaw   -= (t.clientX - tLook.x) * LOOK_SENS;
+      look.pitch -= (t.clientY - tLook.y) * LOOK_SENS;
+      look.pitch = clamp(look.pitch, -1.45, 1.45);
+      tLook.x = t.clientX; tLook.y = t.clientY;
+    }
+  }
+  e.preventDefault();
+}
+function onTouchEnd(e){
+  for (let i=0;i<e.changedTouches.length;i++){
+    const id = e.changedTouches[i].identifier;
+    if (id === tMove.id) stickReset();
+    else if (id === tLook.id) tLook.id = null;
+  }
+}
+if (IS_TOUCH){
+  document.body.classList.add('touch');
+  addEventListener('touchstart',  onTouchStart, { passive:false });
+  addEventListener('touchmove',   onTouchMove,  { passive:false });
+  addEventListener('touchend',    onTouchEnd,   { passive:false });
+  addEventListener('touchcancel', onTouchEnd,   { passive:false });
+  // iOS suspends the audio context whenever the page loses focus
+  addEventListener('touchend', () => { if (state === 'play' && sfx) sfx.resume(); }, { passive:true });
+}
+
 // --- lights that live with the camera -------------------------------------
 const ambient = new THREE.AmbientLight(0x1a2230, 0.09);    // barely-there so pure black isn't flat
 scene.add(ambient);
-const flashlight = new THREE.SpotLight(0xfff2d6, 46, 34, 0.55, 0.55, 1.35);
+const flashlight = new THREE.SpotLight(0xfff2d6, 26, 32, 0.55, 0.55, 1.0);
 flashlight.position.set(0.14, -0.12, 0);
 flashlight.target.position.set(0.14, -0.20, -1);   // straight down the barrel, angled a touch down
 camera.add(flashlight, flashlight.target);
-const spill = new THREE.SpotLight(0xa8bccc, 5.5, 15, 1.05, 1.0, 1.4);  // faint wide wash
+const spill = new THREE.SpotLight(0xa8bccc, 3.5, 15, 1.05, 1.0, 1.0);  // faint wide wash
 spill.target.position.set(0, 0, -1);
 camera.add(spill, spill.target);
 
@@ -509,7 +656,15 @@ camera.add(spill, spill.target);
    ========================================================================== */
 let world = null;              // THREE.Group holding everything run-specific
 let exitPos = new THREE.Vector3();
-let batteries = [];            // { mesh, light, pos, taken }
+let batteries = [];            // { mesh, pos, taken }
+
+// Every battery in the maze shares these two point lights: they are re-aimed at whichever
+// pickups are nearest each frame. The light count the shader compiles for never changes,
+// and a phone pays for two point lights instead of five.
+const pickupLights = [0,1].map(() => {
+  const l = new THREE.PointLight(0x44ff90, 0, 5.5, 2);
+  scene.add(l); return l;
+});
 let openTiles = [];            // flat indices of every walkable tile
 
 const wallMat = new THREE.MeshStandardMaterial({
@@ -596,10 +751,8 @@ function buildWorld(spawnTile){
       new THREE.MeshStandardMaterial({ color:0x1d2a20, emissive:0x2fd06a, emissiveIntensity:0.9, roughness:0.6 })
     );
     mesh.position.set(bx, 0.55, bz);
-    const light = new THREE.PointLight(0x44ff90, 0.55, 4.5, 2);
-    light.position.set(bx, 0.6, bz);
-    world.add(mesh, light);
-    batteries.push({ mesh, light, pos:new THREE.Vector3(bx,0.55,bz), taken:false });
+    world.add(mesh);
+    batteries.push({ mesh, pos:new THREE.Vector3(bx,0.55,bz), taken:false });
   }
 }
 
@@ -698,7 +851,7 @@ class Monster {
     if (s.aware){
       if (this.state !== 'HUNT'){
         this.state = 'HUNT'; this.repath = 0;
-        if (this.screechCd <= 0){ sfx && sfx.screech(); this.screechCd = 9; }
+        if (this.screechCd <= 0){ sfx && sfx.screech(); buzz([0,120]); this.screechCd = 9; }
       }
       this.lastKnown = player.pos.clone();
       this.huntGrace = 2.5;
@@ -807,16 +960,24 @@ function updatePlayer(dt){
   // --- desired direction in the camera's horizontal frame ---
   camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
   right.crossVectors(fwd, camera.up).normalize();
+
+  let ax = 0, az = 0;                       // strafe / forward, -1..1
+  if (keys.KeyW || keys.ArrowUp)    az += 1;
+  if (keys.KeyS || keys.ArrowDown)  az -= 1;
+  if (keys.KeyD || keys.ArrowRight) ax += 1;
+  if (keys.KeyA || keys.ArrowLeft)  ax -= 1;
+  let throttle = Math.min(1, Math.hypot(ax, az));
+  if (tMove.id !== null && tMove.mag > 0.15){       // thumbstick is analog: a nudge walks slowly
+    ax += tMove.x; az -= tMove.y;                   // screen-down on the stick is backwards
+    throttle = Math.max(throttle, tMove.mag);
+  }
   wish.set(0,0,0);
-  if (keys.KeyW || keys.ArrowUp)    wish.add(fwd);
-  if (keys.KeyS || keys.ArrowDown)  wish.sub(fwd);
-  if (keys.KeyD || keys.ArrowRight) wish.add(right);
-  if (keys.KeyA || keys.ArrowLeft)  wish.sub(right);
-  const moving = wish.lengthSq() > 0;
-  if (moving) wish.normalize();
+  const moving = throttle > 0.01 && (ax !== 0 || az !== 0);
+  if (moving) wish.addScaledVector(fwd, az).addScaledVector(right, ax).normalize();
 
   // --- sprint + stamina ---
-  const wantSprint = (keys.ShiftLeft || keys.ShiftRight) && moving && player.stamina > 4;
+  const sprintInput = keys.ShiftLeft || keys.ShiftRight || tMove.mag > SPRINT_MAG;
+  const wantSprint = sprintInput && moving && player.stamina > 4;
   player.sprinting = wantSprint;
   if (wantSprint){
     player.stamina = Math.max(0, player.stamina - STAM_DRAIN*dt);
@@ -827,7 +988,7 @@ function updatePlayer(dt){
   }
 
   // --- accelerate toward the wish velocity, then resolve each axis separately ---
-  const target = wish.clone().multiplyScalar(moving ? (player.sprinting ? SPRINT : WALK) : 0);
+  const target = wish.clone().multiplyScalar(moving ? (player.sprinting ? SPRINT : WALK) * clamp(throttle/0.85,0,1) : 0);
   player.vel.lerp(target, clamp(ACCEL*dt, 0, 1));
   const nx = player.pos.x + player.vel.x*dt;
   const nz = player.pos.z + player.vel.z*dt;
@@ -848,22 +1009,40 @@ function updatePlayer(dt){
   const low = player.battery < 18;
   const flicker = low ? (Math.random() < 0.06 ? rnd(0.15,0.5) : rnd(0.8,1)) : 1;
   const charge = player.battery > 0 ? clamp(player.battery/25, 0.25, 1) : 0;
-  flashlight.intensity = 46 * charge * flicker + (player.battery > 0 ? 0 : 0.7);
-  spill.intensity      = 5.5 * charge * flicker;
+  // A wall in the lamp's face would clip the whole screen to white, which is both ugly and
+  // blinding on a phone. Ease the beam down as the player closes on one, the way a real
+  // torch's hotspot stops reading as detail when you press it against concrete.
+  let nearDim = 1;
+  for (let d=0.6; d<=3.2; d+=0.4){
+    if (isWallWorld(player.pos.x + fwd.x*d, player.pos.z + fwd.z*d)){
+      nearDim = clamp(Math.pow(d/3.2, 1.6), 0.16, 1);
+      break;
+    }
+  }
+  flashlight.intensity = 26 * charge * flicker * nearDim + (player.battery > 0 ? 0 : 0.7);
+  spill.intensity      = 3.5 * charge * flicker * clamp(nearDim*1.4, 0.3, 1);
   ambient.intensity    = player.battery > 0 ? 0.09 : 0.03;
 
-  // --- pickups ---
+  // --- pickups, and the two shared lights that follow the nearest ones ---
+  const nearby = [];
   for (const b of batteries){
     if (b.taken) continue;
     b.mesh.rotation.y += dt*1.6;
     b.mesh.position.y = 0.55 + Math.sin(clock.elapsed*2 + b.pos.x)*0.06;
-    if (player.pos.distanceTo(b.pos) < 1.1){
-      b.taken = true; b.mesh.visible = false; b.light.visible = false;
+    const d = player.pos.distanceTo(b.pos);
+    if (d < 1.1){
+      b.taken = true; b.mesh.visible = false;
       player.battery = Math.min(BATT_MAX, player.battery + BATT_PICKUP);
       player.collected++;
-      sfx && sfx.pickup();
+      sfx && sfx.pickup(); buzz(25);
       showHint('BATTERY  +' + BATT_PICKUP + '%');
-    }
+    } else if (d < 20) nearby.push([d, b]);
+  }
+  nearby.sort((a,b) => a[0] - b[0]);
+  for (let i=0;i<pickupLights.length;i++){
+    const n = nearby[i];
+    if (n){ pickupLights[i].position.set(n[1].pos.x, 0.6, n[1].pos.z); pickupLights[i].intensity = 0.7; }
+    else pickupLights[i].intensity = 0;
   }
 
   // --- camera placement: player position + bob + chase shake ---
@@ -935,12 +1114,17 @@ function newGame(){
 
   clock.elapsed = 0; shake = 0; hbTimer = 0;
   ui.red.style.opacity = '0';
+  look.yaw = Math.random()*Math.PI*2; look.pitch = 0;
+  camera.rotation.set(0, look.yaw, 0, 'YXZ');   // PointerLockControls reads this back on desktop
   camera.position.set(player.pos.x, EYE_H, player.pos.z);
+  releaseInput();
 }
 
 function endRun(win){
   state = win ? 'win' : 'dead';
-  controls.unlock();
+  releaseInput();
+  if (!IS_TOUCH) controls.unlock();
+  buzz(win ? 40 : [90,60,240]);
   const line = 'TIME ' + fmtTime(clock.elapsed) + '  ·  BATTERIES ' + player.collected;
   ui.deadStats.textContent = line; ui.winStats.textContent = line;
   show(win ? ui.win : ui.dead);
@@ -955,6 +1139,9 @@ function tick(){
 
   if (state === 'play'){
     clock.elapsed += dt;
+    // on touch the drag-look state owns the camera orientation (there is no pointer lock)
+    if (IS_TOUCH) camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ');
+    autoScale(dt);
     updatePlayer(dt);
     const s = monster.update(dt, player);
 
@@ -996,28 +1183,52 @@ renderer.setAnimationLoop(tick);
 /* ==========================================================================
    UI WIRING
    ========================================================================== */
+// Phones have no pointer lock and no Esc key: go fullscreen instead, and pause from a button.
+async function goFullscreen(){
+  try {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen)
+      await document.documentElement.requestFullscreen({ navigationUI:'hide' });
+    if (screen.orientation && screen.orientation.lock)
+      await screen.orientation.lock('landscape').catch(() => {});   // unsupported on iOS
+  } catch(e){ /* fullscreen refused: the game still plays inline */ }
+}
+
 function beginPlay(){
   if (!sfx){ sfx = new Sfx(); }          // must be created from a user gesture
   sfx.resume(); sfx.setAmbient(0.35);
   hide(ui.title); hide(ui.pause); hide(ui.dead); hide(ui.win);
+  releaseInput();
   state = 'play';
   clock.last = performance.now();
-  controls.lock();
+  if (IS_TOUCH) goFullscreen(); else controls.lock();
+}
+function pauseGame(){
+  if (state !== 'play') return;
+  state = 'pause';
+  releaseInput();
+  show(ui.pause);
+  sfx && sfx.setAmbient(0.12);
 }
 document.getElementById('startBtn').onclick  = beginPlay;
 document.getElementById('resumeBtn').onclick = beginPlay;
 document.getElementById('retryBtn').onclick  = () => { newGame(); beginPlay(); };
 document.getElementById('againBtn').onclick  = () => { newGame(); beginPlay(); };
+document.getElementById('pauseBtn').onclick  = pauseGame;
 
-controls.addEventListener('unlock', () => {
-  if (state === 'play'){ state = 'pause'; show(ui.pause); sfx && sfx.setAmbient(0.12); }
-});
+controls.addEventListener('unlock', () => { if (!IS_TOUCH) pauseGame(); });
+// backgrounding the tab (a call, a notification, the home button) pauses rather than
+// leaving the player standing still in front of the monster
+document.addEventListener('visibilitychange', () => { if (document.hidden){ pauseGame(); sfx && sfx.suspend(); } });
 
-addEventListener('resize', () => {
-  camera.aspect = innerWidth/innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
+// orientation changes report the old size for a frame or two on iOS, so re-measure twice
+addEventListener('resize', applyViewport);
+addEventListener('orientationchange', () => { applyViewport(); setTimeout(applyViewport, 350); });
+
+if (IS_TOUCH){
+  document.getElementById('controlHint').innerHTML =
+    'LEFT THUMB MOVE &nbsp;·&nbsp; RIGHT THUMB LOOK &nbsp;·&nbsp; PUSH THE STICK TO SPRINT';
+  document.getElementById('startBtn').textContent = 'TAP TO ENTER';
+}
 
 // Build the first maze immediately so the title screen sits inside the world.
 newGame();
