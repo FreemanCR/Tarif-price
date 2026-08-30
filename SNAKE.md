@@ -30,6 +30,13 @@ load.
 - **iOS (Safari):** open the page, then **Share → Add to Home Screen**. This
   must be Safari; other iOS browsers do not offer the option.
 
+## Settings
+
+The gear in the top bar opens a settings sheet with switches for music, sound
+effects, random extras, board effects (shake, flashes, particles), menu
+animations, grid lines and vibration, plus a two-tap reset for best scores.
+Everything is stored per browser in `localStorage`.
+
 ## Platform notes
 
 - **iOS audio:** the hardware silent/ring switch mutes Web Audio. If the game

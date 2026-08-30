@@ -1,5 +1,5 @@
 /* Offline shell for the Snake game. Bump CACHE when the assets change. */
-var CACHE = "snake-v3";
+var CACHE = "snake-v4";
 var ASSETS = [
   "snake.html",
   "manifest.webmanifest",
