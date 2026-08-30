@@ -168,6 +168,11 @@
       border-color: rgba(255, 182, 72, 0.35);
     }
 
+    .chip.special {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: currentColor;
+    }
+
     .chip.effect {
       color: #c4b5fd;
       background: rgba(123, 97, 255, 0.16);
@@ -422,65 +427,7 @@
       box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
     }
 
-    /* ---------- d-pad ---------- */
-
-    .pad {
-      visibility: hidden;
-      display: grid;
-      grid-template-columns: repeat(3, 72px);
-      grid-template-rows: repeat(2, 72px);
-      gap: 8px;
-      justify-content: center;
-    }
-
-    .pad.playing {
-      visibility: visible;
-    }
-
-    .pad button {
-      grid-area: var(--area);
-      display: grid;
-      place-items: center;
-      color: var(--text);
-      background: linear-gradient(160deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.03));
-      border: 1px solid var(--line);
-      border-radius: 18px;
-      font-family: inherit;
-      transition: transform 0.09s ease, background 0.09s ease;
-    }
-
-    .pad button svg {
-      width: 22px;
-      height: 22px;
-    }
-
-    .pad button:active {
-      transform: scale(0.94);
-      background: linear-gradient(160deg, rgba(76, 201, 240, 0.5), rgba(123, 97, 255, 0.42));
-    }
-
-    .pad .up {
-      --area: 1 / 2 / 2 / 3;
-    }
-
-    .pad .left {
-      --area: 2 / 1 / 3 / 2;
-    }
-
-    .pad .down {
-      --area: 2 / 2 / 3 / 3;
-    }
-
-    .pad .right {
-      --area: 2 / 3 / 3 / 4;
-    }
-
     @media (max-height: 660px) {
-      .pad {
-        grid-template-columns: repeat(3, 58px);
-        grid-template-rows: repeat(2, 58px);
-      }
-
       .overlay-title {
         font-size: 27px;
       }
@@ -496,12 +443,6 @@
       .topbar {
         min-height: 38px;
         padding: 4px 8px;
-      }
-
-      .pad {
-        grid-template-columns: repeat(3, 46px);
-        grid-template-rows: repeat(2, 46px);
-        gap: 6px;
       }
     }
 
@@ -531,6 +472,7 @@
   <div class="hudrow" id="hudrow">
     <span class="chip combo" id="combo" hidden></span>
     <span class="chip effect" id="effect" hidden></span>
+    <span class="chip special" id="special-chip" hidden></span>
   </div>
 
   <div class="board-wrap" id="board-wrap">
@@ -543,6 +485,7 @@
       <button class="play-button" id="play">Play</button>
       <div class="actions" id="actions">
         <button class="icon-button" id="suit-open" aria-label="Snake suit"></button>
+        <button class="icon-button" id="extras-toggle" aria-label="Extras"></button>
         <button class="link-button" id="change-mode" hidden>Change difficulty</button>
       </div>
       <p class="legend" id="legend"></p>
@@ -559,17 +502,10 @@
     </div>
   </div>
 
-  <div class="pad" id="pad">
-    <button class="up" data-dir="up" aria-label="Up"></button>
-    <button class="left" data-dir="left" aria-label="Left"></button>
-    <button class="down" data-dir="down" aria-label="Down"></button>
-    <button class="right" data-dir="right" aria-label="Right"></button>
-  </div>
-
   <script>
     var COLS = 20;
     var ROWS = 20;
-    var MAX_ROWS = 34;
+    var MAX_ROWS = 44;
     var FOOD_PER_LEVEL = 5;
     var COMBO_TICKS = 45;
     var COMBO_MAX = 5;
@@ -618,12 +554,25 @@
       cut: { letter: "C", color: "#f472b6", ticks: 0, label: "" }
     };
 
+    // Extras: short, random events that fire mid-run. They are not a
+    // difficulty setting -- any mode can roll any of them.
+    var SPECIALS = {
+      frenzy: { label: "Frenzy ×2", short: "FRENZY ×2", color: "#ffb648", ticks: 90 },
+      rush: { label: "Rush", short: "RUSH", color: "#ff6b6b", ticks: 65 },
+      blackout: { label: "Blackout", short: "BLACKOUT", color: "#a78bfa", ticks: 80 },
+      feast: { label: "Feast", short: "FEAST", color: "#4ade80", ticks: 95 },
+      mirror: { label: "Mirror", short: "MIRROR", color: "#38bdf8", ticks: 65 }
+    };
+    var SPECIAL_CHANCE = 0.16;
+    var FEAST_FOODS = 3;
+
     var ICONS = {
       pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1.5"/><rect x="14" y="4" width="4" height="16" rx="1.5"/></svg>',
       play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2v13.6c0 .8.9 1.3 1.5.8l10-6.8a1 1 0 0 0 0-1.6l-10-6.8c-.6-.5-1.5 0-1.5.8z"/></svg>',
       soundOn: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 9.5h3.2L12 5.3c.6-.5 1.5-.1 1.5.7v12c0 .8-.9 1.2-1.5.7L7.2 14.5H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z"/><path d="M16.5 8.4a1 1 0 0 1 1.4.2 6 6 0 0 1 0 6.8 1 1 0 0 1-1.6-1.2 4 4 0 0 0 0-4.4 1 1 0 0 1 .2-1.4z"/></svg>',
       soundOff: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 9.5h3.2L12 5.3c.6-.5 1.5-.1 1.5.7v12c0 .8-.9 1.2-1.5.7L7.2 14.5H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z"/><path d="M16.3 9.3a1 1 0 0 1 1.4 0l1.3 1.3 1.3-1.3a1 1 0 1 1 1.4 1.4L20.4 12l1.3 1.3a1 1 0 0 1-1.4 1.4L19 13.4l-1.3 1.3a1 1 0 0 1-1.4-1.4l1.3-1.3-1.3-1.3a1 1 0 0 1 0-1.4z"/></svg>',
       palette: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a9 9 0 0 0 0 18c1.3 0 2.2-1 2.2-2.1 0-.6-.2-1-.6-1.4-.3-.4-.5-.8-.5-1.2 0-1 .8-1.8 1.8-1.8h1.3A4.8 4.8 0 0 0 21 9.7C21 6 17 3 12 3zm-4.8 9a1.4 1.4 0 1 1 0-2.8 1.4 1.4 0 0 1 0 2.8zm2.6-3.8a1.4 1.4 0 1 1 0-2.8 1.4 1.4 0 0 1 0 2.8zm4.4 0a1.4 1.4 0 1 1 0-2.8 1.4 1.4 0 0 1 0 2.8zm3.1 3a1.4 1.4 0 1 1 0-2.8 1.4 1.4 0 0 1 0 2.8z"/></svg>',
+      sparkle: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l1.9 5.3a3 3 0 0 0 1.8 1.8l5.3 1.9-5.3 1.9a3 3 0 0 0-1.8 1.8L12 20.5l-1.9-5.3a3 3 0 0 0-1.8-1.8L3 11.5l5.3-1.9a3 3 0 0 0 1.8-1.8z"/><path d="M18.5 2l.7 1.9.9.3-.9.4-.7 1.9-.7-1.9-.9-.4.9-.3z"/></svg>',
       close: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.2 4.8a1 1 0 0 0-1.4 1.4L10.6 12l-5.8 5.8a1 1 0 1 0 1.4 1.4L12 13.4l5.8 5.8a1 1 0 0 0 1.4-1.4L13.4 12l5.8-5.8a1 1 0 0 0-1.4-1.4L12 10.6z"/></svg>',
       up: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 6.6c.3 0 .6.2.8.4l6 7.4c.5.7 0 1.6-.8 1.6H6c-.8 0-1.3-.9-.8-1.6l6-7.4c.2-.2.5-.4.8-.4z"/></svg>',
       down: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 17.4c-.3 0-.6-.2-.8-.4l-6-7.4C4.7 8.9 5.2 8 6 8h12c.8 0 1.3.9.8 1.6l-6 7.4c-.2.2-.5.4-.8.4z"/></svg>',
@@ -638,6 +587,7 @@
     var bestEl = document.getElementById("best");
     var comboEl = document.getElementById("combo");
     var effectEl = document.getElementById("effect");
+    var specialEl = document.getElementById("special-chip");
     var pauseButton = document.getElementById("pause");
     var soundButton = document.getElementById("sound");
     var overlay = document.getElementById("overlay");
@@ -648,8 +598,8 @@
     var suitsEl = document.getElementById("suits");
     var suitSheet = document.getElementById("suit-sheet");
     var suitOpen = document.getElementById("suit-open");
+    var extrasButton = document.getElementById("extras-toggle");
     var suitClose = document.getElementById("suit-close");
-    var pad = document.getElementById("pad");
     var topbar = document.getElementById("topbar");
     var hudrow = document.getElementById("hudrow");
     var boardWrap = document.getElementById("board-wrap");
@@ -692,6 +642,10 @@
     var lastFrame = 0;
     var accumulator = 0;
     var flash = 0;
+    var turnQueue = [];
+    var special = null;
+    var extras = [];
+    var extrasOn = readStore("snake-extras", "on") === "on";
     var particles = [];
     var floaters = [];
     var banner = null;
@@ -717,10 +671,38 @@
       var nextNoteAt = 0;
       var enabled = readStore("snake-sound", "on") === "on";
 
-      // Am - F - C - G, one bar each, eight eighth-notes per bar.
-      var CHORDS = [[57, 60, 64, 69], [53, 57, 60, 65], [60, 64, 67, 72], [55, 59, 62, 67]];
-      var BASS = [45, 41, 48, 43];
-      var ARP = [0, 1, 2, 1, 3, 2, 1, 0];
+      // Four themes, one bar per chord, eight eighth-notes per bar.
+      var TRACKS = [
+        {
+          name: "Neon", wave: "square", bpm: 112, hat: 0.09,
+          chords: [[57, 60, 64, 69], [53, 57, 60, 65], [60, 64, 67, 72], [55, 59, 62, 67]],
+          bass: [45, 41, 48, 43]
+        },
+        {
+          name: "Dusk", wave: "triangle", bpm: 102, hat: 0.05,
+          chords: [[55, 58, 62, 67], [50, 53, 57, 62], [57, 60, 64, 69], [52, 55, 59, 64]],
+          bass: [43, 38, 45, 40]
+        },
+        {
+          name: "Arcade", wave: "sawtooth", bpm: 126, hat: 0.11,
+          chords: [[60, 63, 67, 72], [58, 62, 65, 70], [56, 60, 63, 68], [55, 59, 62, 67]],
+          bass: [48, 46, 44, 43]
+        },
+        {
+          name: "Deep", wave: "square", bpm: 94, hat: 0.045,
+          chords: [[52, 55, 59, 64], [57, 60, 64, 69], [50, 53, 57, 62], [55, 58, 62, 67]],
+          bass: [40, 45, 38, 43]
+        }
+      ];
+      // The arpeggio shape changes every 4-bar phrase so a track does not
+      // repeat itself verbatim.
+      var ARPS = [
+        [0, 1, 2, 1, 3, 2, 1, 0],
+        [0, 2, 1, 3, 2, 0, 1, 2],
+        [3, 2, 1, 0, 1, 2, 3, 2],
+        [0, 0, 2, 3, 2, 2, 1, 0]
+      ];
+      var phrase = 0;
 
       function hz(midi) {
         return 440 * Math.pow(2, (midi - 69) / 12);
@@ -791,23 +773,45 @@
         src.stop(at + dur + 0.02);
       }
 
+      // Each difficulty opens on its own theme, then the track rotates every
+      // three levels so a long run keeps moving through all four.
+      function currentTrack() {
+        var base = MODES[mode] ? MODES[mode].rank - 1 : 0;
+        var shift = Math.floor(((level || 1) - 1) / 3);
+        return TRACKS[(base + shift) % TRACKS.length];
+      }
+
       function eighth() {
-        // Tempo creeps up with the level so late game feels tenser.
-        var bpm = Math.min(158, 108 + (level || 1) * 4);
+        var track = currentTrack();
+        var bpm = Math.min(168, track.bpm + (level || 1) * 3);
+        // Events push the tempo on top of that.
+        if (special && (special.kind === "rush" || special.kind === "frenzy")) {
+          bpm *= 1.18;
+        }
         return 30 / bpm;
       }
 
       function playStep(index, at) {
+        var track = currentTrack();
+        var arp = ARPS[phrase % ARPS.length];
         var bar = Math.floor(index / 8) % 4;
-        var chord = CHORDS[bar];
+        var chord = track.chords[bar];
         var slot = index % 8;
 
-        tone(hz(chord[ARP[slot]] + 12), at, 0.16, "square", 0.16, musicBus);
+        tone(hz(chord[arp[slot]] + 12), at, 0.16, track.wave, 0.16, musicBus);
+        // A fifth above on the phrase's off-beats adds movement.
+        if (slot % 4 === 3) {
+          tone(hz(chord[(arp[slot] + 2) % 4] + 19), at, 0.1, "triangle", 0.07, musicBus);
+        }
         if (slot === 0 || slot === 4) {
-          tone(hz(BASS[bar]), at, 0.3, "triangle", 0.4, musicBus);
+          tone(hz(track.bass[bar]), at, 0.3, "triangle", 0.4, musicBus);
           tone(120, at, 0.14, "sine", 0.5, musicBus, 45);
         }
-        noise(at, 0.03, slot % 2 ? 0.05 : 0.09, 7000);
+        // Snare-ish accent on the backbeat.
+        if (slot === 4) {
+          noise(at, 0.09, 0.14, 1600);
+        }
+        noise(at, 0.03, slot % 2 ? track.hat * 0.6 : track.hat, 7000);
       }
 
       function scheduler() {
@@ -818,6 +822,9 @@
           playStep(stepIndex, nextNoteAt);
           nextNoteAt += eighth();
           stepIndex = (stepIndex + 1) % 32;
+          if (stepIndex === 0) {
+            phrase++;
+          }
         }
       }
 
@@ -833,6 +840,7 @@
           c.resume();
         }
         stepIndex = 0;
+        phrase = 0;
         nextNoteAt = c.currentTime + 0.08;
         scheduler();
         timer = setInterval(scheduler, 25);
@@ -857,6 +865,11 @@
           tone(hz(72), t, 0.16, "triangle", 0.35, sfxBus);
           tone(hz(79), t + 0.1, 0.24, "triangle", 0.35, sfxBus);
         },
+        special: function (t) {
+          [0, 0.06, 0.12, 0.18].forEach(function (d, i) {
+            tone(hz(64 + i * 5), t + d, 0.18, "square", 0.28, sfxBus);
+          });
+        },
         die: function (t) {
           tone(300, t, 0.5, "sawtooth", 0.35, sfxBus, 70);
           noise(t, 0.3, 0.16, 400);
@@ -865,6 +878,7 @@
 
       return {
         isEnabled: function () { return enabled; },
+        trackName: function () { return currentTrack().name; },
         // Must be called from a user gesture the first time, or the browser
         // keeps the context suspended.
         unlock: function () {
@@ -984,6 +998,11 @@
       if (power && power.x === x && power.y === y) {
         return true;
       }
+      for (var i = 0; i < extras.length; i++) {
+        if (extras[i].x === x && extras[i].y === y) {
+          return true;
+        }
+      }
       return false;
     }
 
@@ -1050,6 +1069,45 @@
       }
     }
 
+    /* ---------- extras (random events) ---------- */
+
+    function startSpecial(kind) {
+      special = { kind: kind, ticks: SPECIALS[kind].ticks };
+      banner = { text: SPECIALS[kind].label, life: 1 };
+      Sound.play("special");
+      buzz([12, 40, 12]);
+      if (kind === "feast") {
+        extras = [];
+        for (var i = 0; i < FEAST_FOODS; i++) {
+          var spot = freeSpot();
+          if (spot) {
+            extras.push(spot);
+          }
+        }
+      }
+    }
+
+    function endSpecial() {
+      special = null;
+      extras = [];
+    }
+
+    function maybeSpecial() {
+      // Never on the opening level, and never stacked on another event.
+      if (!extrasOn || special || level < 2) {
+        return;
+      }
+      if (Math.random() >= SPECIAL_CHANCE) {
+        return;
+      }
+      var kinds = Object.keys(SPECIALS);
+      startSpecial(kinds[Math.floor(Math.random() * kinds.length)]);
+    }
+
+    function scoreMultiplier() {
+      return special && special.kind === "frenzy" ? 2 : 1;
+    }
+
     /* ---------- game flow ---------- */
 
     function start() {
@@ -1057,6 +1115,7 @@
       snake = [{ x: 7, y: midY }, { x: 8, y: midY }, { x: 9, y: midY }];
       dir = { x: 1, y: 0 };
       nextDir = dir;
+      turnQueue = [];
       blocks = [];
       food = null;
       bonus = null;
@@ -1067,6 +1126,8 @@
       combo = 1;
       comboTicks = 0;
       effects = { ghost: 0, slow: 0 };
+      special = null;
+      extras = [];
       flash = 0;
       particles = [];
       floaters = [];
@@ -1083,19 +1144,27 @@
       suitSheet.hidden = true;
       pauseButton.hidden = false;
       pauseButton.innerHTML = ICONS.pause;
-      pad.classList.add("playing");
       Sound.music(true);
+      banner = { text: "Swipe to steer", life: 1 };
       syncHud();
     }
 
     function currentStep() {
       var m = MODES[mode];
       var step = Math.max(m.minStep, m.step - m.ramp * eaten);
+      if (special && special.kind === "rush") {
+        step *= 0.72;
+      }
       return effects.slow > 0 ? step * 1.7 : step;
     }
 
     function tick() {
-      dir = nextDir;
+      // One queued turn is consumed per step, so a fast two-turn swipe is
+      // kept in order instead of the second one overwriting the first.
+      if (turnQueue.length) {
+        dir = turnQueue.shift();
+      }
+      nextDir = dir;
       var head = snake[snake.length - 1];
       var next = { x: head.x + dir.x, y: head.y + dir.y };
       var phasing = effects.ghost > 0;
@@ -1107,10 +1176,18 @@
       }
 
       var eatsFood = food && next.x === food.x && next.y === food.y;
+      var extraIndex = -1;
+      for (var x = 0; x < extras.length; x++) {
+        if (extras[x].x === next.x && extras[x].y === next.y) {
+          extraIndex = x;
+          break;
+        }
+      }
+      var willGrow = eatsFood || extraIndex >= 0;
 
       if (!phasing) {
         // The tail cell frees up on this same step unless the snake is growing.
-        for (var i = eatsFood ? 0 : 1; i < snake.length; i++) {
+        for (var i = willGrow ? 0 : 1; i < snake.length; i++) {
           if (snake[i].x === next.x && snake[i].y === next.y) {
             return gameOver("You ran into yourself.");
           }
@@ -1121,14 +1198,28 @@
       }
 
       snake.push(next);
-      var grew = false;
+      var grew = willGrow;
+      var mult = scoreMultiplier();
+
+      if (extraIndex >= 0) {
+        extras.splice(extraIndex, 1);
+        eaten++;
+        comboTicks = COMBO_TICKS;
+        var feastGain = 15 * combo * mult;
+        score += feastGain;
+        flash = 6;
+        burst(next.x, next.y, SPECIALS.feast.color, 12);
+        floater(next.x, next.y, "+" + feastGain, SPECIALS.feast.color);
+        buzz(15);
+        Sound.play("eat");
+        checkLevel();
+      }
 
       if (eatsFood) {
-        grew = true;
         eaten++;
         combo = comboTicks > 0 ? Math.min(COMBO_MAX, combo + 1) : 1;
         comboTicks = COMBO_TICKS;
-        var gain = 10 * combo;
+        var gain = 10 * combo * mult;
         score += gain;
         flash = 6;
         burst(next.x, next.y, "#ff7a3c", 12);
@@ -1138,10 +1229,11 @@
         food = freeSpot();
         spawnExtras();
         checkLevel();
+        maybeSpecial();
       }
 
       if (bonus && next.x === bonus.x && next.y === bonus.y) {
-        var bonusGain = 50 * combo;
+        var bonusGain = 50 * combo * mult;
         score += bonusGain;
         comboTicks = COMBO_TICKS;
         burst(next.x, next.y, "#ffb648", 20);
@@ -1184,6 +1276,9 @@
       }
       if (power && --power.ttl <= 0) {
         power = null;
+      }
+      if (special && --special.ticks <= 0) {
+        endSpecial();
       }
       if (flash > 0) {
         flash--;
@@ -1246,7 +1341,6 @@
       running = false;
       paused = false;
       pauseButton.hidden = true;
-      pad.classList.remove("playing");
       Sound.music(false);
       Sound.play("die");
       var best = bestFor(mode);
@@ -1274,10 +1368,9 @@
       running = false;
       paused = false;
       pauseButton.hidden = true;
-      pad.classList.remove("playing");
       Sound.music(false);
       overlayTitle.textContent = "Snake";
-      overlayText.textContent = "Pick a difficulty.";
+      overlayText.textContent = "Swipe anywhere on the screen to steer.";
       modesEl.hidden = false;
       legendEl.hidden = false;
       changeModeButton.hidden = true;
@@ -1334,6 +1427,14 @@
       } else {
         effectEl.hidden = true;
       }
+
+      if (running && special) {
+        specialEl.textContent = SPECIALS[special.kind].short;
+        specialEl.style.color = SPECIALS[special.kind].color;
+        specialEl.hidden = false;
+      } else {
+        specialEl.hidden = true;
+      }
     }
 
     /* ---------- layout ---------- */
@@ -1341,10 +1442,9 @@
     function layoutBoard() {
       var cs = getComputedStyle(document.body);
       var gap = parseFloat(cs.rowGap) || 10;
-      var used = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + gap * 3;
+      var used = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + gap * 2;
       used += topbar.getBoundingClientRect().height;
       used += hudrow.getBoundingClientRect().height;
-      used += pad.getBoundingClientRect().height;
 
       var availH = window.innerHeight - used;
       var availW = Math.min(480, document.documentElement.clientWidth -
@@ -1483,6 +1583,32 @@
       ctx.moveTo(cx, cy - cell * 0.3 * pulse);
       ctx.lineTo(cx + cell * 0.13, cy - cell * 0.42 * pulse);
       ctx.stroke();
+    }
+
+    function drawExtras() {
+      for (var i = 0; i < extras.length; i++) {
+        var cx = (extras[i].x + 0.5) * cell;
+        var cy = (extras[i].y + 0.5) * cell;
+        var pulse = 1 + 0.09 * Math.sin(Date.now() / 190 + i);
+        glow(cx, cy, cell * 0.95, "rgba(74,222,128,0.28)");
+        ctx.fillStyle = SPECIALS.feast.color;
+        ctx.beginPath();
+        ctx.arc(cx, cy, cell * 0.26 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawBlackout(boardW, boardH) {
+      var head = snake[snake.length - 1];
+      var hx = (head.x + 0.5) * cell;
+      var hy = (head.y + 0.5) * cell;
+      // Fade out as the event ends so vision returns gently.
+      var strength = Math.min(1, special.ticks / 12) * 0.94;
+      var g = ctx.createRadialGradient(hx, hy, cell * 1.6, hx, hy, cell * 5.5);
+      g.addColorStop(0, "rgba(7,11,18,0)");
+      g.addColorStop(1, "rgba(7,11,18," + strength.toFixed(3) + ")");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, boardW, boardH);
     }
 
     function drawBonus() {
@@ -1659,9 +1785,13 @@
       drawGrid(boardW, boardH);
       drawBlocks();
       drawFood();
+      drawExtras();
       drawBonus();
       drawPower();
       drawSnake();
+      if (special && special.kind === "blackout") {
+        drawBlackout(boardW, boardH);
+      }
       drawEffects(dt);
     }
 
@@ -1707,11 +1837,23 @@
         left: { x: -1, y: 0 },
         right: { x: 1, y: 0 }
       };
+      if (special && special.kind === "mirror") {
+        name = name === "left" ? "right" : (name === "right" ? "left" : name);
+      }
       var move = moves[name];
-      // Ignore reversals: they would run the head straight into the neck.
-      if (!running || paused || !move || (move.x === -dir.x && move.y === -dir.y)) {
+      if (!running || paused || !move || turnQueue.length >= 2) {
         return;
       }
+      // Validate against the last queued turn, not the committed one, so
+      // chained turns stay legal -- but a reversal is still never allowed.
+      var last = turnQueue.length ? turnQueue[turnQueue.length - 1] : dir;
+      if (move.x === -last.x && move.y === -last.y) {
+        return;
+      }
+      if (move.x === last.x && move.y === last.y) {
+        return;
+      }
+      turnQueue.push(move);
       nextDir = move;
     }
 
@@ -1775,6 +1917,13 @@
       suitOpen.style.color = suit().head;
     }
 
+    function syncExtrasButton() {
+      extrasButton.innerHTML = ICONS.sparkle;
+      extrasButton.setAttribute("aria-pressed", String(extrasOn));
+      extrasButton.setAttribute("aria-label", extrasOn ? "Extras on" : "Extras off");
+      extrasButton.style.color = extrasOn ? "#ffb648" : "";
+    }
+
     function syncSoundButton() {
       var on = Sound.isEnabled();
       soundButton.innerHTML = on ? ICONS.soundOn : ICONS.soundOff;
@@ -1784,7 +1933,8 @@
 
     function buildLegend() {
       legendEl.innerHTML =
-        '<span>Eat to grow · chain for a combo</span>' +
+        '<span>Chain food for a combo</span>' +
+        '<span style="color:#ffb648">✦ extras fire at random</span>' +
         '<span style="color:#ffb648">★ bonus</span>' +
         '<span style="color:' + POWERS.ghost.color + '"><b>G</b> ghost</span>' +
         '<span style="color:' + POWERS.slow.color + '"><b>S</b> slow-mo</span>' +
@@ -1811,6 +1961,15 @@
       syncSoundButton();
     });
 
+    extrasButton.addEventListener("click", function () {
+      extrasOn = !extrasOn;
+      writeStore("snake-extras", extrasOn ? "on" : "off");
+      if (!extrasOn) {
+        endSpecial();
+      }
+      syncExtrasButton();
+    });
+
     suitOpen.addEventListener("click", function () {
       Sound.unlock();
       suitSheet.hidden = false;
@@ -1825,17 +1984,6 @@
       if (event.target === suitSheet) {
         suitSheet.hidden = true;
       }
-    });
-
-    document.querySelectorAll(".pad button").forEach(function (button) {
-      button.innerHTML = ICONS[button.dataset.dir];
-      button.addEventListener("touchstart", function (event) {
-        event.preventDefault();
-        steer(button.dataset.dir);
-      }, { passive: false });
-      button.addEventListener("click", function () {
-        steer(button.dataset.dir);
-      });
     });
 
     document.addEventListener("keydown", function (event) {
@@ -1855,26 +2003,36 @@
     });
 
     var swipeStart = null;
+    var SWIPE_MIN = 24;
 
-    canvas.addEventListener("touchstart", function (event) {
-      swipeStart = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+    // Swipes only steer during live play, so taps on the menu, the pause card
+    // and the suit sheet keep working normally.
+    function steeringActive() {
+      return running && !paused && overlay.hidden && suitSheet.hidden;
+    }
+
+    document.addEventListener("touchstart", function (e) {
+      swipeStart = steeringActive()
+        ? { x: e.touches[0].clientX, y: e.touches[0].clientY }
+        : null;
     }, { passive: true });
 
-    canvas.addEventListener("touchmove", function (event) {
-      event.preventDefault();
-      if (!swipeStart) {
+    document.addEventListener("touchmove", function (e) {
+      if (!swipeStart || !steeringActive()) {
         return;
       }
-      var dx = event.touches[0].clientX - swipeStart.x;
-      var dy = event.touches[0].clientY - swipeStart.y;
-      if (Math.abs(dx) < 22 && Math.abs(dy) < 22) {
+      e.preventDefault();
+      var dx = e.touches[0].clientX - swipeStart.x;
+      var dy = e.touches[0].clientY - swipeStart.y;
+      if (Math.abs(dx) < SWIPE_MIN && Math.abs(dy) < SWIPE_MIN) {
         return;
       }
       steer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
-      swipeStart = null;
+      // Re-anchor so one continuous drag can chain several turns.
+      swipeStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     }, { passive: false });
 
-    canvas.addEventListener("touchend", function () {
+    document.addEventListener("touchend", function () {
       swipeStart = null;
     });
 
@@ -1903,6 +2061,7 @@
     buildLegend();
     syncSuitButton();
     syncSoundButton();
+    syncExtrasButton();
     pauseButton.innerHTML = ICONS.pause;
     suitClose.innerHTML = ICONS.close;
 
