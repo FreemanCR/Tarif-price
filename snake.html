@@ -43,6 +43,9 @@
     .bar {
       width: 100%;
       max-width: 480px;
+      /* Reserve the pause button's height so revealing it on start does not
+         push the board down. */
+      min-height: 32px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -176,6 +179,36 @@
       color: #9fb3c6;
     }
 
+    .suit-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin: 2px 0;
+    }
+
+    .suit-label {
+      font-size: 12px;
+      color: #7f95ab;
+    }
+
+    .suits {
+      display: flex;
+      gap: 7px;
+    }
+
+    .suits button {
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      border: 2px solid transparent;
+      border-radius: 8px;
+    }
+
+    .suits button[aria-pressed="true"] {
+      border-color: #e8eef5;
+    }
+
     .legend {
       font-size: 11px;
       color: #7f95ab;
@@ -210,11 +243,16 @@
     }
 
     .pad {
+      visibility: hidden;
       display: grid;
       grid-template-columns: repeat(3, 72px);
       grid-template-rows: repeat(2, 72px);
       gap: 8px;
       justify-content: center;
+    }
+
+    .pad.playing {
+      visibility: visible;
     }
 
     .pad button {
@@ -276,6 +314,10 @@
       <div class="overlay-title" id="overlay-title">Snake</div>
       <p class="overlay-text" id="overlay-text">Pick a difficulty.</p>
       <div class="modes" id="modes"></div>
+      <div class="suit-row" id="suit-row">
+        <span class="suit-label">Suit</span>
+        <div class="suits" id="suits"></div>
+      </div>
       <p class="legend" id="legend">
         🍎 +1 &nbsp; ⭐ bonus, expires &nbsp; 🔗 chain food for a combo<br>
         <b style="color:#9d7dff">G</b> ghost &nbsp; <b style="color:#4fd1c5">S</b> slow-mo &nbsp; <b style="color:#f472b6">C</b> cut tail
@@ -285,7 +327,7 @@
     </div>
   </div>
 
-  <div class="pad">
+  <div class="pad" id="pad">
     <button class="up" data-dir="up" aria-label="Up">▲</button>
     <button class="left" data-dir="left" aria-label="Left">◀</button>
     <button class="down" data-dir="down" aria-label="Down">▼</button>
@@ -305,21 +347,32 @@
     // many blocks the board grows per level.
     var MODES = {
       easy: {
-        label: "Easy", sub: "walls wrap", step: 170, minStep: 125, ramp: 1.5,
+        label: "Easy", sub: "walls wrap", step: 240, minStep: 190, ramp: 1.2,
         wrap: true, startBlocks: 0, blocksPerLevel: 0, bonusChance: 0.32, powerChance: 0.20
       },
       normal: {
-        label: "Normal", sub: "solid walls", step: 130, minStep: 82, ramp: 2,
+        label: "Normal", sub: "solid walls", step: 195, minStep: 145, ramp: 1.8,
         wrap: false, startBlocks: 0, blocksPerLevel: 2, bonusChance: 0.26, powerChance: 0.15
       },
       hard: {
-        label: "Hard", sub: "maze + speed", step: 100, minStep: 62, ramp: 2.5,
+        label: "Hard", sub: "maze + speed", step: 160, minStep: 110, ramp: 2.2,
         wrap: false, startBlocks: 6, blocksPerLevel: 3, bonusChance: 0.22, powerChance: 0.12
       },
       insane: {
-        label: "Insane", sub: "no mercy", step: 76, minStep: 44, ramp: 3,
+        label: "Insane", sub: "no mercy", step: 125, minStep: 80, ramp: 2.8,
         wrap: false, startBlocks: 14, blocksPerLevel: 4, bonusChance: 0.18, powerChance: 0.10
       }
+    };
+
+    // Snake suits. "rainbow" colours each segment from a cycling hue instead
+    // of a flat body colour.
+    var SKINS = {
+      classic: { label: "Classic", head: "#5dd3f3", body: "#3498db" },
+      emerald: { label: "Emerald", head: "#86efac", body: "#16a34a" },
+      sunset: { label: "Sunset", head: "#fed7aa", body: "#f97316" },
+      neon: { label: "Neon", head: "#f5d0fe", body: "#d946ef" },
+      gold: { label: "Gold", head: "#fde68a", body: "#eab308" },
+      rainbow: { label: "Rainbow", head: "#ffffff", body: "#3498db", rainbow: true }
     };
 
     var POWERS = {
@@ -341,6 +394,9 @@
     var overlayText = document.getElementById("overlay-text");
     var modesEl = document.getElementById("modes");
     var legendEl = document.getElementById("legend");
+    var suitRow = document.getElementById("suit-row");
+    var suitsEl = document.getElementById("suits");
+    var pad = document.getElementById("pad");
     var playButton = document.getElementById("play");
     var changeModeButton = document.getElementById("change-mode");
 
@@ -348,6 +404,10 @@
     var mode = readStore("snake-mode", "normal");
     if (!MODES[mode]) {
       mode = "normal";
+    }
+    var skin = readStore("snake-skin", "classic");
+    if (!SKINS[skin]) {
+      skin = "classic";
     }
 
     var snake, dir, nextDir, food, bonus, power, blocks;
@@ -531,6 +591,7 @@
       overlay.hidden = true;
       pauseButton.hidden = false;
       pauseButton.textContent = "Pause";
+      pad.classList.add("playing");
       syncHud();
     }
 
@@ -678,6 +739,7 @@
       running = false;
       paused = false;
       pauseButton.hidden = true;
+      pad.classList.remove("playing");
       var best = bestFor(mode);
       var record = score > best;
       if (record) {
@@ -691,6 +753,7 @@
         score + " points, level " + level + ", " + eaten + " eaten.";
       modesEl.hidden = true;
       legendEl.hidden = true;
+      suitRow.hidden = true;
       changeModeButton.hidden = false;
       playButton.textContent = "Play again";
       overlay.hidden = false;
@@ -700,10 +763,12 @@
       running = false;
       paused = false;
       pauseButton.hidden = true;
+      pad.classList.remove("playing");
       overlayTitle.textContent = "Snake";
       overlayText.textContent = "Pick a difficulty.";
       modesEl.hidden = false;
       legendEl.hidden = false;
+      suitRow.hidden = false;
       changeModeButton.hidden = true;
       playButton.textContent = "Play";
       overlay.hidden = false;
@@ -721,6 +786,7 @@
         overlayText.textContent = "Score " + score + " on " + MODES[mode].label + ".";
         modesEl.hidden = true;
         legendEl.hidden = true;
+        suitRow.hidden = true;
         changeModeButton.hidden = false;
         playButton.textContent = "Resume";
         overlay.hidden = false;
@@ -770,6 +836,19 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       cell = size / CELLS;
       draw();
+    }
+
+    function suit() {
+      return SKINS[skin] || SKINS.classic;
+    }
+
+    function bodyColor(index) {
+      var s = suit();
+      if (!s.rainbow) {
+        return s.body;
+      }
+      // Cycle the hue along the body and over time so the pattern flows.
+      return "hsl(" + Math.round((index * 14 + Date.now() / 24) % 360) + ", 75%, 62%)";
     }
 
     function roundRect(x, y, w, h, r) {
@@ -852,7 +931,7 @@
         } else if (flash > 0 && isHead) {
           ctx.fillStyle = "#ffffff";
         } else {
-          ctx.fillStyle = isHead ? "#5dd3f3" : "#3498db";
+          ctx.fillStyle = isHead ? suit().head : bodyColor(i);
         }
         roundRect(snake[i].x * cell + 1, snake[i].y * cell + 1, cell - 2, cell - 2, 4);
         ctx.fill();
@@ -920,6 +999,30 @@
           syncHud();
         });
         modesEl.appendChild(button);
+      });
+    }
+
+    function buildSuits() {
+      Object.keys(SKINS).forEach(function (name) {
+        var s = SKINS[name];
+        var button = document.createElement("button");
+        button.type = "button";
+        button.dataset.skin = name;
+        button.title = s.label;
+        button.setAttribute("aria-label", s.label);
+        button.style.background = s.rainbow
+          ? "linear-gradient(135deg,#f87171,#fbbf24,#4ade80,#38bdf8,#c084fc)"
+          : "linear-gradient(135deg," + s.body + " 0 55%," + s.head + " 55% 100%)";
+        button.setAttribute("aria-pressed", String(name === skin));
+        button.addEventListener("click", function () {
+          skin = name;
+          writeStore("snake-skin", skin);
+          suitsEl.querySelectorAll("button").forEach(function (other) {
+            other.setAttribute("aria-pressed", String(other.dataset.skin === skin));
+          });
+          draw();
+        });
+        suitsEl.appendChild(button);
       });
     }
 
@@ -995,6 +1098,7 @@
     window.addEventListener("orientationchange", resize);
 
     buildModes();
+    buildSuits();
     // Idle board behind the menu overlay.
     snake = [{ x: 7, y: 10 }, { x: 8, y: 10 }, { x: 9, y: 10 }];
     dir = { x: 1, y: 0 };
