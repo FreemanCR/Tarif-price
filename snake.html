@@ -263,10 +263,13 @@
       font-weight: 800;
       letter-spacing: 0.02em;
       line-height: 1;
-      background: linear-gradient(100deg, var(--accent), var(--accent-2) 70%);
+      background: linear-gradient(100deg, var(--accent), var(--accent-2) 40%, var(--accent) 70%);
+      background-size: 220% auto;
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
+      animation: rise-in 0.34s cubic-bezier(0.2, 0.9, 0.3, 1) both,
+        shimmer 5s linear 0.4s infinite;
     }
 
     .overlay-text {
@@ -313,12 +316,12 @@
 
     .pips {
       display: flex;
-      gap: 3px;
+      gap: 2px;
       margin-top: 1px;
     }
 
     .pips i {
-      width: 12px;
+      width: 7px;
       height: 3px;
       border-radius: 2px;
       background: rgba(255, 255, 255, 0.16);
@@ -383,6 +386,67 @@
     .legend b {
       font-weight: 800;
     }
+
+    /* ---------- animation ---------- */
+
+    @keyframes fade-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    @keyframes rise-in {
+      from { opacity: 0; transform: translateY(14px) scale(0.97); }
+      to { opacity: 1; transform: none; }
+    }
+
+    @keyframes pop-in {
+      0% { opacity: 0; transform: scale(0.6); }
+      70% { transform: scale(1.08); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    @keyframes sheet-up {
+      from { opacity: 0; transform: translateY(28px) scale(0.96); }
+      to { opacity: 1; transform: none; }
+    }
+
+    @keyframes shimmer {
+      to { background-position: 220% center; }
+    }
+
+    @keyframes glow-pulse {
+      0%, 100% { box-shadow: 0 8px 22px -8px rgba(76, 201, 240, 0.9); }
+      50% { box-shadow: 0 10px 30px -6px rgba(76, 201, 240, 1); }
+    }
+
+    @keyframes bump {
+      0% { transform: scale(1); }
+      35% { transform: scale(1.28); color: #fff; }
+      100% { transform: scale(1); }
+    }
+
+    /* Showing the overlay flips display, which restarts these on every open. */
+    .overlay { animation: fade-in 0.22s ease both; }
+    .overlay-title { animation: rise-in 0.34s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+    .overlay-text { animation: rise-in 0.34s cubic-bezier(0.2, 0.9, 0.3, 1) 0.04s both; }
+    .modes button { animation: rise-in 0.34s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+    .modes button:nth-child(1) { animation-delay: 0.06s; }
+    .modes button:nth-child(2) { animation-delay: 0.10s; }
+    .modes button:nth-child(3) { animation-delay: 0.14s; }
+    .modes button:nth-child(4) { animation-delay: 0.18s; }
+    .modes button:nth-child(5) { animation-delay: 0.22s; }
+    .modes button:nth-child(6) { animation-delay: 0.26s; }
+    .play-button { animation: rise-in 0.34s cubic-bezier(0.2, 0.9, 0.3, 1) 0.28s both, glow-pulse 2.6s ease-in-out 0.7s infinite; }
+    .actions { animation: rise-in 0.34s cubic-bezier(0.2, 0.9, 0.3, 1) 0.32s both; }
+    .legend { animation: fade-in 0.4s ease 0.36s both; }
+
+    .chip { animation: pop-in 0.26s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+
+    .sheet-backdrop { animation: fade-in 0.18s ease both; }
+    .sheet { animation: sheet-up 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+    .suit-grid button { animation: pop-in 0.26s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+
+    .stat-value.bumped { animation: bump 0.32s ease; }
 
     /* ---------- suit sheet ---------- */
 
@@ -484,6 +548,7 @@
     @media (prefers-reduced-motion: reduce) {
       * {
         transition: none !important;
+        animation: none !important;
       }
     }
   </style>
@@ -551,23 +616,32 @@
     // Each mode changes speed, the speed ramp, whether walls kill, and how
     // many blocks the board grows per level.
     var MODES = {
+      chill: {
+        label: "Chill", sub: "no pressure", rank: 1, step: 300, minStep: 250, ramp: 0.8,
+        wrap: true, startBlocks: 0, blocksPerLevel: 0, bonusChance: 0.34, powerChance: 0.22
+      },
       easy: {
-        label: "Easy", sub: "walls wrap", rank: 1, step: 240, minStep: 190, ramp: 1.2,
+        label: "Easy", sub: "walls wrap", rank: 2, step: 240, minStep: 190, ramp: 1.2,
         wrap: true, startBlocks: 0, blocksPerLevel: 0, bonusChance: 0.32, powerChance: 0.20
       },
       normal: {
-        label: "Normal", sub: "solid walls", rank: 2, step: 195, minStep: 145, ramp: 1.8,
+        label: "Normal", sub: "solid walls", rank: 3, step: 195, minStep: 145, ramp: 1.8,
         wrap: false, startBlocks: 0, blocksPerLevel: 2, bonusChance: 0.26, powerChance: 0.15
       },
       hard: {
-        label: "Hard", sub: "maze + speed", rank: 3, step: 160, minStep: 110, ramp: 2.2,
+        label: "Hard", sub: "maze + speed", rank: 4, step: 160, minStep: 110, ramp: 2.2,
         wrap: false, startBlocks: 6, blocksPerLevel: 3, bonusChance: 0.22, powerChance: 0.12
       },
       insane: {
-        label: "Insane", sub: "no mercy", rank: 4, step: 125, minStep: 80, ramp: 2.8,
+        label: "Insane", sub: "no mercy", rank: 5, step: 125, minStep: 80, ramp: 2.8,
         wrap: false, startBlocks: 14, blocksPerLevel: 4, bonusChance: 0.18, powerChance: 0.10
+      },
+      nightmare: {
+        label: "Nightmare", sub: "good luck", rank: 6, step: 100, minStep: 62, ramp: 3.2,
+        wrap: false, startBlocks: 20, blocksPerLevel: 5, bonusChance: 0.16, powerChance: 0.09
       }
     };
+    var MAX_RANK = 6;
 
     // Snake suits. "rainbow" colours each segment from a cycling hue instead
     // of a flat body colour.
@@ -678,6 +752,7 @@
     var accumulator = 0;
     var flash = 0;
     var turnQueue = [];
+    var prevCells = null;
     var special = null;
     var extras = [];
     var extrasOn = readStore("snake-extras", "on") === "on";
@@ -1151,6 +1226,7 @@
       dir = { x: 1, y: 0 };
       nextDir = dir;
       turnQueue = [];
+      prevCells = null;
       blocks = [];
       food = null;
       bonus = null;
@@ -1232,6 +1308,7 @@
         }
       }
 
+      prevCells = snake.slice();
       snake.push(next);
       var grew = willGrow;
       var mult = scoreMultiplier();
@@ -1437,10 +1514,22 @@
       }
     }
 
+    function setStat(el, value) {
+      var text = String(value);
+      if (el.textContent === text) {
+        return;
+      }
+      el.textContent = text;
+      // Restart the animation even if it is already running.
+      el.classList.remove("bumped");
+      void el.offsetWidth;
+      el.classList.add("bumped");
+    }
+
     function syncHud() {
-      scoreEl.textContent = score === undefined ? 0 : score;
-      levelEl.textContent = level === undefined ? 1 : level;
-      bestEl.textContent = bestFor(mode);
+      setStat(scoreEl, score === undefined ? 0 : score);
+      setStat(levelEl, level === undefined ? 1 : level);
+      setStat(bestEl, bestFor(mode));
 
       if (running && combo > 1) {
         comboEl.textContent = "COMBO ×" + combo;
@@ -1648,9 +1737,9 @@
     }
 
     function drawBlackout(boardW, boardH) {
-      var head = snake[snake.length - 1];
-      var hx = (head.x + 0.5) * cell;
-      var hy = (head.y + 0.5) * cell;
+      var pts = bodyPoints();
+      var hx = pts[pts.length - 1].x * cell;
+      var hy = pts[pts.length - 1].y * cell;
       // Fade out as the event ends so vision returns gently.
       var strength = Math.min(1, special.ticks / 12) * 0.94;
       var g = ctx.createRadialGradient(hx, hy, cell * 1.6, hx, hy, cell * 5.5);
@@ -1704,10 +1793,47 @@
       ctx.restore();
     }
 
+    // How far through the current step we are, 0 at the moment of a tick and
+    // 1 just before the next. Rendering lags the simulation by one step so the
+    // body glides between cells instead of jumping.
+    function stepAlpha() {
+      if (!running || paused || !prevCells) {
+        return 1;
+      }
+      var step = currentStep();
+      return step > 0 ? Math.max(0, Math.min(1, accumulator / step)) : 1;
+    }
+
+    // Body positions in float grid coordinates for this frame.
+    function bodyPoints() {
+      var alpha = stepAlpha();
+      var pts = [];
+      for (var i = 0; i < snake.length; i++) {
+        var to = snake[i];
+        var from = to;
+        if (prevCells && prevCells.length) {
+          from = prevCells[i] || prevCells[prevCells.length - 1];
+        }
+        // A wrapped move is not adjacent, so interpolating it would fly the
+        // segment across the board. Snap that one instead.
+        if (alpha >= 1 || !from ||
+          Math.abs(to.x - from.x) > 1 || Math.abs(to.y - from.y) > 1) {
+          pts.push({ x: to.x + 0.5, y: to.y + 0.5 });
+        } else {
+          pts.push({
+            x: from.x + (to.x - from.x) * alpha + 0.5,
+            y: from.y + (to.y - from.y) * alpha + 0.5
+          });
+        }
+      }
+      return pts;
+    }
+
     function drawSnake() {
       var ghosting = effects && effects.ghost > 0;
       var s = suit();
       var len = snake.length;
+      var pts = bodyPoints();
       ctx.save();
       ctx.globalAlpha = ghosting ? 0.62 : 1;
       ctx.lineCap = "round";
@@ -1721,17 +1847,17 @@
         // Taper from tail to head so the body reads as a creature, not blocks.
         var t = len > 1 ? i / (len - 1) : 1;
         var width = cell * (0.56 + 0.26 * t);
-        var cx = (snake[i].x + 0.5) * cell;
-        var cy = (snake[i].y + 0.5) * cell;
+        var cx = pts[i].x * cell;
+        var cy = pts[i].y * cell;
 
         if (i > 0) {
-          var prev = snake[i - 1];
+          var prev = pts[i - 1];
           // Skip the joint across a wrap jump, or it draws a line over the board.
-          if (Math.abs(prev.x - snake[i].x) + Math.abs(prev.y - snake[i].y) === 1) {
+          if (Math.abs(prev.x - pts[i].x) + Math.abs(prev.y - pts[i].y) <= 1.5) {
             ctx.strokeStyle = color;
             ctx.lineWidth = width;
             ctx.beginPath();
-            ctx.moveTo((prev.x + 0.5) * cell, (prev.y + 0.5) * cell);
+            ctx.moveTo(prev.x * cell, prev.y * cell);
             ctx.lineTo(cx, cy);
             ctx.stroke();
           }
@@ -1743,10 +1869,17 @@
       }
 
       // Eyes on the head, facing the direction of travel.
-      var head = snake[len - 1];
-      var hx = (head.x + 0.5) * cell;
-      var hy = (head.y + 0.5) * cell;
+      var hx = pts[len - 1].x * cell;
+      var hy = pts[len - 1].y * cell;
       var d = dir || { x: 1, y: 0 };
+      if (len > 1) {
+        var ndx = pts[len - 1].x - pts[len - 2].x;
+        var ndy = pts[len - 1].y - pts[len - 2].y;
+        var mag = Math.sqrt(ndx * ndx + ndy * ndy);
+        if (mag > 0.05 && mag <= 1.5) {
+          d = { x: ndx / mag, y: ndy / mag };
+        }
+      }
       var px = -d.y;
       var py = d.x;
       var side = cell * 0.17;
@@ -1916,7 +2049,7 @@
       Object.keys(MODES).forEach(function (name) {
         var m = MODES[name];
         var pips = "";
-        for (var i = 1; i <= 4; i++) {
+        for (var i = 1; i <= MAX_RANK; i++) {
           pips += '<i class="' + (i <= m.rank ? "on" : "") + '"></i>';
         }
         var button = document.createElement("button");
@@ -1938,7 +2071,7 @@
     }
 
     function buildSuits() {
-      Object.keys(SKINS).forEach(function (name) {
+      Object.keys(SKINS).forEach(function (name, index) {
         var s = SKINS[name];
         var button = document.createElement("button");
         button.type = "button";
@@ -1947,6 +2080,7 @@
         button.setAttribute("aria-label", s.label);
         button.innerHTML = '<span class="swatch" style="background:' + swatchStyle(s) + '"></span>' + s.label;
         button.setAttribute("aria-pressed", String(name === skin));
+        button.style.animationDelay = (index * 0.03) + "s";
         button.addEventListener("click", function () {
           skin = name;
           writeStore("snake-skin", skin);
