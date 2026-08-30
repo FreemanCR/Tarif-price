@@ -171,6 +171,18 @@ input[type=color]::-webkit-color-swatch{border:none;border-radius:6px}
   color:var(--ink-dim);text-transform:uppercase;animation:breathe 2.6s ease-in-out infinite}
 @keyframes breathe{0%,100%{opacity:.35}50%{opacity:1}}
 
+/* ---------- network code boxes -------------------------------------------- */
+.codebox{
+  width:100%;height:96px;resize:none;padding:11px 13px;border-radius:11px;
+  background:rgba(0,0,0,.32);border:1px solid var(--line);color:var(--ink-dim);
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;
+  line-height:1.45;word-break:break-all;margin-bottom:9px;
+}
+.codebox:focus{outline:none;border-color:var(--accent);color:var(--ink)}
+.netstatus{margin:12px 0 0;font-size:12px;color:var(--ink-dim);letter-spacing:.04em;min-height:18px}
+.netstatus.ok{color:var(--ok)}
+.netstatus.err{color:var(--danger)}
+
 /* ---------- in-game HUD --------------------------------------------------- */
 #hud{position:absolute;inset:0;opacity:0;pointer-events:none;
   transition:opacity .4s cubic-bezier(.22,.61,.36,1)}
@@ -352,8 +364,73 @@ input[type=color]::-webkit-color-swatch{border:none;border-radius:6px}
         <button class="btn" data-start="ai" data-level="hard"><span>Hard &middot; depth 6</span></button>
         <div class="section-label">Same Device</div>
         <button class="btn primary" data-start="local"><span>Local Two Player</span></button>
+        <div class="section-label">Two Devices</div>
+        <button class="btn" data-go="online"><span>Same Wi&#8209;Fi &middot; 1 v 1</span></button>
         <button class="btn ghost" data-go="main"><span>Back</span></button>
       </div>
+    </div>
+  </section>
+
+  <!-- ===================== ONLINE (LAN) ===================== -->
+  <section class="screen" id="screen-online">
+    <div class="panel">
+      <h2 class="head">Play On Two Devices</h2>
+      <div class="prose" style="margin-bottom:18px">
+        <p>Both devices stay on the same Wi&#8209;Fi. There is no server: the two
+        phones talk straight to each other. To introduce them, one device shows a
+        code and the other pastes it back &mdash; send it over any chat app.</p>
+      </div>
+      <div class="stagger">
+        <button class="btn primary" id="btn-host"><span>Host a Game</span></button>
+        <button class="btn" id="btn-join"><span>Join a Game</span></button>
+        <button class="btn ghost" data-go="play"><span>Back</span></button>
+      </div>
+      <p class="prose" id="online-unsupported" style="display:none;margin-top:14px">
+        This browser will not allow a direct connection from a file opened this
+        way. Serve the page over http (or https) and try again.
+      </p>
+    </div>
+  </section>
+
+  <section class="screen" id="screen-host">
+    <div class="panel wide">
+      <h2 class="head">Hosting</h2>
+      <div class="scroll">
+        <div class="section-label">Step 1 &mdash; send this code to the other device</div>
+        <textarea class="codebox" id="host-offer" readonly placeholder="Preparing&hellip;"></textarea>
+        <div class="row" style="margin-bottom:14px">
+          <button class="btn small" id="host-copy"><span>Copy code</span></button>
+        </div>
+        <div class="section-label">Step 2 &mdash; paste their reply here</div>
+        <textarea class="codebox" id="host-answer" placeholder="Paste the reply code"></textarea>
+        <div class="row">
+          <button class="btn small" id="host-paste"><span>Paste</span></button>
+          <button class="btn small primary" id="host-connect"><span>Connect</span></button>
+        </div>
+        <p class="netstatus" id="host-status">Waiting for the other device.</p>
+      </div>
+      <button class="btn ghost" id="host-cancel" style="margin-top:14px"><span>Cancel</span></button>
+    </div>
+  </section>
+
+  <section class="screen" id="screen-join">
+    <div class="panel wide">
+      <h2 class="head">Joining</h2>
+      <div class="scroll">
+        <div class="section-label">Step 1 &mdash; paste the host's code</div>
+        <textarea class="codebox" id="join-offer" placeholder="Paste the code from the host"></textarea>
+        <div class="row" style="margin-bottom:14px">
+          <button class="btn small" id="join-paste"><span>Paste</span></button>
+          <button class="btn small primary" id="join-go"><span>Continue</span></button>
+        </div>
+        <div class="section-label">Step 2 &mdash; send this reply back</div>
+        <textarea class="codebox" id="join-answer" readonly placeholder="Your reply appears here"></textarea>
+        <div class="row">
+          <button class="btn small" id="join-copy"><span>Copy reply</span></button>
+        </div>
+        <p class="netstatus" id="join-status">Waiting for the host's code.</p>
+      </div>
+      <button class="btn ghost" id="join-cancel" style="margin-top:14px"><span>Cancel</span></button>
     </div>
   </section>
 
@@ -394,6 +471,20 @@ input[type=color]::-webkit-color-swatch{border:none;border-radius:6px}
           <label>Forced capture<span class="hint">Capturing is mandatory when available</span></label>
           <div class="switch" id="sw-forced" role="switch" tabindex="0"></div>
         </div>
+        <div class="section-label">View</div>
+        <div class="opt">
+          <label>Board size<span class="hint">Pinch or scroll on the board to zoom too</span></label>
+          <input type="range" id="zoom-slider" min="65" max="240" value="100">
+        </div>
+        <div class="opt">
+          <label>Surroundings<span class="hint">Put the board on a table in a lit space</span></label>
+          <div class="switch" id="sw-env" role="switch" tabindex="0"></div>
+        </div>
+        <div class="opt">
+          <label>Reset view<span class="hint">Back to the default angle and size</span></label>
+          <button class="btn small" id="reset-view" style="max-width:110px"><span>Reset</span></button>
+        </div>
+
         <div class="section-label">Presentation</div>
         <div class="opt">
           <label>Move hints<span class="hint">Pulse the legal destination squares</span></label>
@@ -614,6 +705,7 @@ var settings = {
   pieceSet: 'classic',
   colorLight: null,           // null = follow the theme default
   colorDark: null,
+  environment: true,
   fullscreen: false,
   muted: false,
   musicVolume: 0.45,
@@ -1295,6 +1387,29 @@ function blobTexture() {
   return tex;
 }
 
+/* Fades the table into the background away from the board, so the surface
+ * reads as a lit pool rather than a wall of texture, and its edges never
+ * announce themselves. */
+function tableFadeTexture(cssColor) {
+  var key = 'tablefade' + cssColor;
+  if (textureCache[key]) return textureCache[key];
+  var S = 256, cv = makeCanvas(S), ctx = cv.getContext('2d');
+  var g = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  var m = cssColor.replace('#', '');
+  var r = parseInt(m.substring(0, 2), 16), gg = parseInt(m.substring(2, 4), 16), bl = parseInt(m.substring(4, 6), 16);
+  var rgb = r + ',' + gg + ',' + bl;
+  g.addColorStop(0.00, 'rgba(' + rgb + ',0)');
+  g.addColorStop(0.26, 'rgba(' + rgb + ',0)');
+  g.addColorStop(0.52, 'rgba(' + rgb + ',0.55)');
+  g.addColorStop(0.78, 'rgba(' + rgb + ',0.92)');
+  g.addColorStop(1.00, 'rgba(' + rgb + ',1)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
+  var tex = new TH.CanvasTexture(cv);
+  tex.encoding = TH.sRGBEncoding;
+  textureCache[key] = tex;
+  return tex;
+}
+
 /* Soft dot for particle sprites. */
 function sparkTexture() {
   if (textureCache.spark) return textureCache.spark;
@@ -1325,6 +1440,63 @@ function labelTexture(color) {
                  c * cell + cell * 0.12, r * cell + cell * 0.10);
   }
   var tex = new TH.CanvasTexture(cv);
+  textureCache[key] = tex;
+  return tex;
+}
+
+/* Equirectangular gradient used as the scene backdrop. Because it is mapped
+ * onto the sphere rather than pasted flat, the horizon tilts as you orbit,
+ * which reads as a real surrounding space instead of a painted wall. */
+function skyTexture(topColor, horizonColor, bottomColor, seed) {
+  var key = 'sky' + topColor + horizonColor + bottomColor + seed;
+  if (textureCache[key]) return textureCache[key];
+  var W = 512, H = 256;
+  var cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  var ctx = cv.getContext('2d');
+  var g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, topColor);
+  g.addColorStop(0.46, horizonColor);
+  g.addColorStop(0.54, horizonColor);
+  g.addColorStop(1, bottomColor);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  // A couple of very soft pools of light stop the gradient reading as a flat
+  // band when the camera swings around.
+  var glow = ctx.createRadialGradient(W * 0.3, H * 0.34, 0, W * 0.3, H * 0.34, W * 0.3);
+  glow.addColorStop(0, 'rgba(255,255,255,0.10)');
+  glow.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+  var glow2 = ctx.createRadialGradient(W * 0.78, H * 0.4, 0, W * 0.78, H * 0.4, W * 0.24);
+  glow2.addColorStop(0, 'rgba(255,255,255,0.07)');
+  glow2.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = glow2; ctx.fillRect(0, 0, W, H);
+
+  var tex = new TH.CanvasTexture(cv);
+  tex.mapping = TH.EquirectangularReflectionMapping;
+  tex.encoding = TH.sRGBEncoding;
+  textureCache[key] = tex;
+  return tex;
+}
+
+/* Glowing floor grid for the Neon theme. */
+function gridTexture(lineColor, bgColor, cells) {
+  var key = 'grid' + lineColor + bgColor + cells;
+  if (textureCache[key]) return textureCache[key];
+  var S = 512, cv = makeCanvas(S), ctx = cv.getContext('2d');
+  ctx.fillStyle = bgColor; ctx.fillRect(0, 0, S, S);
+  var step = S / cells;
+  ctx.strokeStyle = lineColor;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  for (var i = 0; i <= cells; i++) {
+    ctx.moveTo(i * step, 0); ctx.lineTo(i * step, S);
+    ctx.moveTo(0, i * step); ctx.lineTo(S, i * step);
+  }
+  ctx.stroke();
+  var tex = new TH.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = TH.RepeatWrapping;
+  tex.encoding = TH.sRGBEncoding;
   textureCache[key] = tex;
   return tex;
 }
@@ -1369,6 +1541,12 @@ function buildEnvMap(renderer, topColor, bottomColor, lightColor) {
 var THEMES = {
   wood: {
     name: 'Classic Wood',
+    env: {
+      table: function () { return { map: woodTexture(0x4a2c17, 0x1c1008, 29, 1.2), color: 0xffffff, roughness: 0.62, metalness: 0.03 }; },
+      tableRepeat: 9,
+      sky: ['#241a12', '#150f0a', '#080604'],
+      floor: 0x0a0705
+    },
     ground: 0x080604, bg: '#15120e', fogColor: 0x15120e, fogDensity: 0.030,
     squareLight: function () { return { map: woodTexture(0xd8b98a, 0xb08b5c, 3, 1), color: 0xffffff, roughness: 0.62, metalness: 0.02 }; },
     squareDark:  function () { return { map: woodTexture(0x5a3a24, 0x35200f, 9, 1), color: 0xffffff, roughness: 0.58, metalness: 0.02 }; },
@@ -1383,20 +1561,33 @@ var THEMES = {
   },
   marble: {
     name: 'Marble',
+    env: {
+      table: function () { return { map: marbleTexture(0x1b1f26, 0x080a0d, 33), color: 0xffffff, roughness: 0.16, metalness: 0.1 }; },
+      tableRepeat: 5,
+      sky: ['#1d2530', '#12161d', '#07090c'],
+      floor: 0x070809
+    },
     ground: 0x070809, bg: '#101318', fogColor: 0x101318, fogDensity: 0.026,
     squareLight: function () { return { map: marbleTexture(0xf2efe9, 0xc8c4bb, 5), color: 0xffffff, roughness: 0.22, metalness: 0.0 }; },
-    squareDark:  function () { return { map: marbleTexture(0x3b4048, 0x181c22, 11), color: 0xffffff, roughness: 0.24, metalness: 0.0 }; },
+    squareDark:  function () { return { map: marbleTexture(0x59616f, 0x2c313a, 11), color: 0xffffff, roughness: 0.24, metalness: 0.0 }; },
     frame:       function () { return { map: marbleTexture(0x2a2e35, 0x111318, 21), color: 0xffffff, roughness: 0.18, metalness: 0.06 }; },
     key: 0xffffff, keyIntensity: 2.05,
     fill: 0xbfd4ff, fillIntensity: 0.40,
     rim: 0xffd9a8, rimIntensity: 0.70,
     ambient: 0x53596a, ambientIntensity: 0.38,
     envTop: '#2b3340', envBottom: '#0a0c10', envLight: '#e8f0ff',
-    pieceLight: 0xf4f1ea, pieceDark: 0x2b3038,
+    pieceLight: 0xf4f1ea, pieceDark: 0x171b22,
     labelColor: 'rgba(220,232,255,0.45)'
   },
   neon: {
     name: 'Neon',
+    env: {
+      table: function () { return { map: gridTexture('rgba(90,220,255,0.85)', '#04050c', 16), color: 0xffffff,
+        roughness: 0.3, metalness: 0.6, emissiveMap: true, emissive: 0x1c6a8c, emissiveIntensity: 0.85 }; },
+      tableRepeat: 2,
+      sky: ['#170d3d', '#0a0722', '#03040a'],
+      floor: 0x030409
+    },
     ground: 0x030409, bg: '#06070f', fogColor: 0x06070f, fogDensity: 0.034,
     squareLight: function () { return { color: 0x0d1230, roughness: 0.26, metalness: 0.5, emissive: 0x1b2a7a, emissiveIntensity: 0.85 }; },
     squareDark:  function () { return { color: 0x05060e, roughness: 0.30, metalness: 0.55, emissive: 0x0a1030, emissiveIntensity: 0.6 }; },
@@ -1412,20 +1603,32 @@ var THEMES = {
   },
   obsidian: {
     name: 'Obsidian',
+    env: {
+      table: function () { return { color: 0x0d0d10, roughness: 0.14, metalness: 0.7, map: noiseTexture(51, 30, 0.3) }; },
+      tableRepeat: 5,
+      sky: ['#191a20', '#101115', '#050506'],
+      floor: 0x040405
+    },
     ground: 0x040405, bg: '#0a0a0c', fogColor: 0x0a0a0c, fogDensity: 0.030,
-    squareLight: function () { return { color: 0x2c2c31, roughness: 0.15, metalness: 0.65, map: noiseTexture(31, 40, 0.35) }; },
-    squareDark:  function () { return { color: 0x0c0c0f, roughness: 0.12, metalness: 0.7, map: noiseTexture(37, 40, 0.35) }; },
+    squareLight: function () { return { color: 0x44444d, roughness: 0.15, metalness: 0.65, map: noiseTexture(31, 40, 0.35) }; },
+    squareDark:  function () { return { color: 0x1c1c22, roughness: 0.12, metalness: 0.7, map: noiseTexture(37, 40, 0.35) }; },
     frame:       function () { return { color: 0x15151a, roughness: 0.1, metalness: 0.85 }; },
     key: 0xffffff, keyIntensity: 2.25,
     fill: 0x6f7fa8, fillIntensity: 0.34,
     rim: 0xffc98a, rimIntensity: 1.05,
     ambient: 0x2a2c34, ambientIntensity: 0.30,
     envTop: '#20222b', envBottom: '#050506', envLight: '#dfe6f5',
-    pieceLight: 0xd8d3c8, pieceDark: 0x1b1b20,
+    pieceLight: 0xd8d3c8, pieceDark: 0x0a0a0d,
     labelColor: 'rgba(255,255,255,0.35)'
   },
   paper: {
     name: 'Paper',
+    env: {
+      table: function () { return { map: paperTexture(0xc4b9a2, 0x8f8674, 43), color: 0xffffff, roughness: 0.95, metalness: 0.0 }; },
+      tableRepeat: 5,
+      sky: ['#efe9dc', '#ded6c6', '#b8b0a0'],
+      floor: 0xa89e8c
+    },
     ground: 0xa89e8c, bg: '#e9e3d6', fogColor: 0xe9e3d6, fogDensity: 0.016,
     squareLight: function () { return { map: paperTexture(0xfaf6ec, 0xe6dfd0, 2), color: 0xffffff, roughness: 0.92, metalness: 0.0 }; },
     squareDark:  function () { return { map: paperTexture(0x9d8e73, 0x6f6250, 6), color: 0xffffff, roughness: 0.94, metalness: 0.0 }; },
@@ -1484,6 +1687,7 @@ var PIECE_R = 0.38;
 var PIECE_H = 0.15;
 
 var renderer, scene, camera, boardGroup, piecesGroup, hintGroup, fxGroup;
+var envParts = {};
 var lights = {};
 var envMap = null;
 var clock;
@@ -1778,13 +1982,31 @@ function buildBoard() {
   boardParts.labels.visible = false;
   boardGroup.add(boardParts.labels);
 
+  // The table the board rests on. A slab rather than a plane, so it has a
+  // visible edge and reads as a real object under the board.
+  MAT.table = new TH.MeshStandardMaterial({ color: 0x3a2416, roughness: 0.6, metalness: 0.03 });
+  var boardUnderside = -(BOARD_THICK + 0.045);
+  var TABLE_THICK = 0.9;
+  envParts.table = new TH.Mesh(new TH.BoxGeometry(30, TABLE_THICK, 30), MAT.table);
+  envParts.table.position.y = boardUnderside - TABLE_THICK / 2;   // top flush with the board
+  envParts.table.receiveShadow = true;
+  scene.add(envParts.table);
+
+  MAT.tableFade = new TH.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false });
+  var fadeGeo = new TH.PlaneGeometry(30, 30);
+  fadeGeo.rotateX(-Math.PI / 2);
+  envParts.fade = new TH.Mesh(fadeGeo, MAT.tableFade);
+  envParts.fade.position.y = boardUnderside + 0.004;
+  envParts.fade.renderOrder = -2;
+  scene.add(envParts.fade);
+
   // Ground plane catches the board's shadow and grounds the whole scene.
   // Deliberately very dark: the floor exists to catch the board's shadow and
   // fade into the background, not to be a lit surface in its own right.
   MAT.ground = new TH.MeshStandardMaterial({ color: 0x0b0908, roughness: 1, metalness: 0 });
   var ground = new TH.Mesh(new TH.PlaneGeometry(70, 70), MAT.ground);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -BOARD_THICK - 0.09;
+  ground.position.y = -(BOARD_THICK + 0.045);
   ground.receiveShadow = true;
   scene.add(ground);
   boardParts.ground = ground;
@@ -2017,10 +2239,10 @@ function applyTheme() {
   envMap = buildEnvMap(renderer, th.envTop, th.envBottom, th.envLight);
   scene.environment = envMap;
 
-  scene.background = new TH.Color(th.bg);
   themeFogDensity = th.fogDensity;
   scene.fog = new TH.FogExp2(th.fogColor, th.fogDensity);
   document.body.style.background = th.bg;
+  applyEnvironment();
 
   assignStandard(MAT.squareLight, th.squareLight());
   assignStandard(MAT.squareDark, th.squareDark());
@@ -2040,6 +2262,49 @@ function applyTheme() {
   applyPieceSet();
   applyShadowQuality();
   updateLabelVisibility();
+}
+
+/* Swaps the surroundings between the plain dark void and a lit table in a
+ * graded space. Kept as one function so the toggle and the theme picker take
+ * exactly the same path. */
+function applyEnvironment() {
+  var th = currentTheme();
+  var def = th.env;
+  var on = settings.environment && !!def;
+
+  envParts.table.visible = on;
+  envParts.fade.visible = on;
+  boardParts.ground.visible = !on;
+
+  if (!on) {
+    scene.background = new TH.Color(th.bg);
+    MAT.ground.color.setHex(th.ground !== undefined ? th.ground : th.fogColor);
+    return;
+  }
+
+  scene.background = skyTexture(def.sky[0], def.sky[1], def.sky[2], settings.theme);
+
+  var tdef = def.table();
+  MAT.table.map = tdef.map || null;
+  MAT.table.color.setHex(tdef.color !== undefined ? tdef.color : 0xffffff);
+  MAT.table.roughness = tdef.roughness !== undefined ? tdef.roughness : 0.6;
+  MAT.table.metalness = tdef.metalness !== undefined ? tdef.metalness : 0.03;
+  // The Neon floor glows along its grid lines, so the same texture drives
+  // emission; every other theme keeps a plain lit surface.
+  MAT.table.emissiveMap = tdef.emissiveMap ? (tdef.map || null) : null;
+  MAT.table.emissive.setHex(tdef.emissive !== undefined ? tdef.emissive : 0x000000);
+  MAT.table.emissiveIntensity = tdef.emissiveIntensity !== undefined ? tdef.emissiveIntensity : 1;
+  if (MAT.table.map) {
+    MAT.table.map.encoding = TH.sRGBEncoding;
+    MAT.table.map.wrapS = MAT.table.map.wrapT = TH.RepeatWrapping;
+    MAT.table.map.repeat.set(def.tableRepeat || 2, def.tableRepeat || 2);
+    MAT.table.map.needsUpdate = true;
+  }
+  MAT.table.envMap = envMap;
+  MAT.table.needsUpdate = true;
+
+  MAT.tableFade.map = tableFadeTexture(def.sky[2]);
+  MAT.tableFade.needsUpdate = true;
 }
 
 function applyPieceSet() {
@@ -2526,8 +2791,25 @@ var cam = {
   targetRadius: 14.5, targetTheta: 0, targetPhi: 0.86,
   preset: 'angled',
   drifting: true,                   // slow drift on the title screen
-  driftT: 0
+  driftT: 0,
+  zoom: 1                           // user scale on top of the computed fit
 };
+
+var ZOOM_MIN = 0.65, ZOOM_MAX = 2.4;
+
+/* The fit solver decides how far back the board *needs* to be; zoom is the
+ * player's multiplier on top of it, so it survives preset changes, rotation
+ * and resizes instead of being recomputed away. */
+function applyZoom(r) {
+  return r / Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, cam.zoom));
+}
+
+function setZoom(z, fromSlider) {
+  cam.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
+  if (!cam.drifting) cam.targetRadius = applyZoom(presetRadius(cam.preset));
+  var sl = document.getElementById('zoom-slider');
+  if (sl && !fromSlider) sl.value = Math.round(cam.zoom * 100);
+}
 
 var CAM_PRESETS = {
   angled: { radius: 14.2, phi: 0.86 },
@@ -2613,7 +2895,7 @@ function updateCamera(dt) {
       cam.driftPhi = cam.targetPhi;
       cam.driftBase = computeFitRadius(cam.targetPhi, cam.targetTheta, targetFill() * 0.94);
     }
-    cam.targetRadius = cam.driftBase + Math.sin(cam.driftT * 0.5) * 0.6;
+    cam.targetRadius = applyZoom(cam.driftBase) + Math.sin(cam.driftT * 0.5) * 0.6;
   }
   // Critically-damped-ish smoothing toward the target orbit.
   var k = Math.min(1, dt * 6.5);
@@ -2645,7 +2927,7 @@ function setCameraPreset(name, instant) {
   if (!pre) return;
   cam.preset = name;
   cam.drifting = false;
-  var radius = presetRadius(name), phi = presetPhi(name);
+  var radius = applyZoom(presetRadius(name)), phi = presetPhi(name);
   if (instant) {
     cam.targetRadius = cam.radius = radius;
     cam.targetPhi = cam.phi = phi;
@@ -2723,6 +3005,39 @@ var input = {
 
 var DRAG_THRESHOLD = 7;    // px before a press becomes a drag/orbit
 
+/* Live pointers, so a second finger can be recognised as a pinch. The
+ * single-pointer path below ignores extra pointers, so they have to be
+ * registered before that check runs. */
+var pointers = {};
+var pinch = { active: false, startDist: 0, startZoom: 1 };
+
+function pointerCount() { var n = 0; for (var k in pointers) if (pointers.hasOwnProperty(k)) n++; return n; }
+
+function pinchDistance() {
+  var pts = [];
+  for (var k in pointers) if (pointers.hasOwnProperty(k)) pts.push(pointers[k]);
+  if (pts.length < 2) return 0;
+  return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+}
+
+function beginPinch() {
+  // A pinch takes over from whatever the first finger was doing.
+  if (input.dragging && input.dragCandidate) animateSnapBack(input.dragCandidate, null);
+  input.dragging = false;
+  input.dragCandidate = null;
+  input.orbiting = false;
+  input.down = false;
+  input.pointerId = null;
+  cam.drifting = false;
+  pinch.active = true;
+  pinch.startDist = pinchDistance();
+  pinch.startZoom = cam.zoom;
+}
+
+function endPinch() {
+  pinch.active = false;
+}
+
 function setPointerNDC(ev) {
   var rect = renderer.domElement.getBoundingClientRect();
   pointerNDC.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
@@ -2761,6 +3076,7 @@ function pieceUnderPointer() {
 function humanControls(side) {
   if (game.over || ui.paused || game.busy) return false;
   if (game.mode === 'ai') return side !== game.aiSide;
+  if (game.mode === 'online') return net.connected && side === net.mySide;
   return true;
 }
 
@@ -2794,7 +3110,9 @@ function deselect() {
 function onPointerDown(ev) {
   if (!ui.inGame || ui.paused) return;
   ensureAudio();
-  if (input.pointerId !== null) return;
+  pointers[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
+  if (pointerCount() === 2) { beginPinch(); return; }
+  if (pointerCount() > 2 || input.pointerId !== null) return;
   input.pointerId = ev.pointerId !== undefined ? ev.pointerId : 1;
   input.down = true;
   input.moved = 0;
@@ -2818,6 +3136,16 @@ function onPointerDown(ev) {
 }
 
 function onPointerMove(ev) {
+  if (pointers[ev.pointerId]) {
+    pointers[ev.pointerId].x = ev.clientX;
+    pointers[ev.pointerId].y = ev.clientY;
+  }
+  if (pinch.active) {
+    var d = pinchDistance();
+    if (d > 0 && pinch.startDist > 0) setZoom(pinch.startZoom * (d / pinch.startDist));
+    return;
+  }
+
   setPointerNDC(ev);
 
   if (!input.down) {
@@ -2877,6 +3205,14 @@ function onPointerMove(ev) {
 }
 
 function onPointerUp(ev) {
+  delete pointers[ev.pointerId];
+  if (pinch.active) {
+    if (pointerCount() < 2) endPinch();
+    // The remaining finger must not be read as a tap once the pinch ends.
+    input.down = false;
+    input.pointerId = null;
+    return;
+  }
   if (!input.down) return;
   input.down = false;
   input.pointerId = null;
@@ -3163,6 +3499,222 @@ function cancelAi() {
   showThinking(false);
 }
 
+/* ===========================================================================
+ * §10b  NETWORK — two devices on one Wi-Fi
+ * ---------------------------------------------------------------------------
+ * A single HTML file has no server to broker introductions, so the two peers
+ * exchange one connection code by hand (copy, send over any chat app, paste).
+ * After that the browsers hold a direct WebRTC data channel and every move
+ * travels device-to-device; nothing leaves the local network.
+ *
+ * No STUN or TURN server is configured on purpose: on one Wi-Fi the host
+ * candidates the browser gathers by itself are enough, and adding a public
+ * STUN server would send traffic off the network for no benefit here.
+ *
+ * The wire protocol is deliberately tiny:
+ *     {t:'hello',  rules:{forced}}   sent by the host once the channel opens
+ *     {t:'move',   mv:{...}}         a move, re-validated by the receiver
+ *     {t:'resign'}                   the sender gives up
+ *     {t:'rematch'}                  start another game with sides kept
+ * ========================================================================= */
+
+var net = {
+  pc: null, ch: null, role: null, connected: false,
+  mySide: SIDE_LIGHT, applyingRemote: false
+};
+
+function netSupported() {
+  return typeof RTCPeerConnection !== 'undefined' && window.isSecureContext !== false;
+}
+
+/* ---- signalling codes ----------------------------------------------------
+ * An SDP blob is long, so it is deflated when the browser offers a
+ * CompressionStream and base64'd either way. The two-character prefix says
+ * which, so a compressed and an uncompressed peer still understand each other.
+ * ------------------------------------------------------------------------ */
+
+function bytesToB64(bytes) {
+  var bin = '', chunk = 0x8000;
+  for (var i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+function b64ToBytes(b64) {
+  var bin = atob(b64), out = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function packSignal(obj) {
+  var json = JSON.stringify(obj);
+  if (typeof CompressionStream !== 'undefined') {
+    try {
+      var stream = new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+      return new Response(stream).arrayBuffer().then(function (buf) {
+        return 'K1' + bytesToB64(new Uint8Array(buf));
+      });
+    } catch (e) { /* fall through to plain */ }
+  }
+  return Promise.resolve('K0' + btoa(unescape(encodeURIComponent(json))));
+}
+
+function unpackSignal(code) {
+  code = (code || '').trim().replace(/\s+/g, '');
+  if (code.indexOf('K1') === 0) {
+    var bytes = b64ToBytes(code.slice(2));
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Response(stream).text().then(function (t) { return JSON.parse(t); });
+  }
+  if (code.indexOf('K0') === 0) {
+    return Promise.resolve(JSON.parse(decodeURIComponent(escape(atob(code.slice(2))))));
+  }
+  return Promise.reject(new Error('That does not look like a Kingsrow code.'));
+}
+
+/* Manual signalling cannot trickle candidates, so hold the code back until
+ * gathering finishes — with a ceiling, since a peer with nothing left to find
+ * can otherwise sit in 'gathering' indefinitely. */
+function waitForIce(pc) {
+  return new Promise(function (resolve) {
+    if (pc.iceGatheringState === 'complete') return resolve();
+    var settled = false;
+    function done() {
+      if (settled) return;
+      settled = true;
+      pc.removeEventListener('icegatheringstatechange', check);
+      resolve();
+    }
+    function check() { if (pc.iceGatheringState === 'complete') done(); }
+    pc.addEventListener('icegatheringstatechange', check);
+    setTimeout(done, 3000);
+  });
+}
+
+function netNewPeer() {
+  var pc = new RTCPeerConnection({ iceServers: [] });
+  pc.onconnectionstatechange = function () {
+    if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected' ||
+        pc.connectionState === 'closed') {
+      onNetDropped();
+    }
+  };
+  return pc;
+}
+
+function wireChannel() {
+  net.ch.onopen = function () {
+    net.connected = true;
+    if (net.role === 'host') {
+      netSend({ t: 'hello', rules: { forced: settings.forcedCapture } });
+      startOnlineGame();
+    }
+  };
+  net.ch.onclose = onNetDropped;
+  net.ch.onmessage = function (ev) {
+    var msg;
+    try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    handleNetMessage(msg);
+  };
+}
+
+function netSend(obj) {
+  if (net.ch && net.ch.readyState === 'open') {
+    try { net.ch.send(JSON.stringify(obj)); } catch (e) { /* ignore */ }
+  }
+}
+
+function handleNetMessage(msg) {
+  if (!msg || !msg.t) return;
+  if (msg.t === 'hello') {
+    // The host owns the rules so both sides validate moves identically.
+    if (msg.rules) settings.forcedCapture = !!msg.rules.forced;
+    startOnlineGame();
+    return;
+  }
+  if (msg.t === 'move') {
+    // commitMove re-derives the legal move list, so a malformed or illegal
+    // message is rejected rather than corrupting the board.
+    net.applyingRemote = true;
+    commitMove(msg.mv);
+    net.applyingRemote = false;
+    return;
+  }
+  if (msg.t === 'resign') {
+    if (!game.over) finishGame(net.mySide, 'the other player resigned');
+    return;
+  }
+  if (msg.t === 'rematch') {
+    startOnlineGame();
+    toast('Rematch');
+    return;
+  }
+}
+
+function onNetDropped() {
+  if (!net.connected) return;
+  net.connected = false;
+  if (ui.inGame && !game.over) {
+    toast('The other device disconnected');
+    finishGame(null, 'the connection was lost');
+  }
+}
+
+/* Drops a connection only when leaving networked play, so starting an online
+ * game does not tear down the channel that just delivered the invitation. */
+function netCloseIfIdle() {
+  if (game.mode !== 'online') netClose();
+}
+
+function netClose() {
+  net.connected = false;
+  if (net.ch) { try { net.ch.close(); } catch (e) {} }
+  if (net.pc) { try { net.pc.close(); } catch (e) {} }
+  net.ch = null; net.pc = null; net.role = null;
+}
+
+/* ---- the two halves of the handshake ------------------------------------ */
+
+function netHost() {
+  netClose();
+  net.role = 'host';
+  net.mySide = SIDE_LIGHT;                 // the host takes the near side
+  net.pc = netNewPeer();
+  net.ch = net.pc.createDataChannel('kingsrow', { ordered: true });
+  wireChannel();
+  return net.pc.createOffer()
+    .then(function (offer) { return net.pc.setLocalDescription(offer); })
+    .then(function () { return waitForIce(net.pc); })
+    .then(function () {
+      return packSignal({ t: 'offer', sdp: net.pc.localDescription.sdp,
+                          rules: { forced: settings.forcedCapture } });
+    });
+}
+
+function netHostAccept(code) {
+  return unpackSignal(code).then(function (sig) {
+    if (!sig || sig.t !== 'answer') throw new Error('That is the wrong code — paste the reply from the other device.');
+    return net.pc.setRemoteDescription({ type: 'answer', sdp: sig.sdp });
+  });
+}
+
+function netJoin(code) {
+  return unpackSignal(code).then(function (sig) {
+    if (!sig || sig.t !== 'offer') throw new Error('That is the wrong code — paste the host\'s code.');
+    netClose();
+    net.role = 'guest';
+    net.mySide = SIDE_DARK;                // the joining device plays the far side
+    if (sig.rules) settings.forcedCapture = !!sig.rules.forced;
+    net.pc = netNewPeer();
+    net.pc.ondatachannel = function (e) { net.ch = e.channel; wireChannel(); };
+    return net.pc.setRemoteDescription({ type: 'offer', sdp: sig.sdp })
+      .then(function () { return net.pc.createAnswer(); })
+      .then(function (ans) { return net.pc.setLocalDescription(ans); })
+      .then(function () { return waitForIce(net.pc); })
+      .then(function () { return packSignal({ t: 'answer', sdp: net.pc.localDescription.sdp }); });
+  });
+}
+
 /* ---------------------------------------------------------------------------
  * Fullscreen
  * ---------------------------------------------------------------------------
@@ -3236,7 +3788,8 @@ function syncFullscreenUI() {
 
 var $ = function (id) { return document.getElementById(id); };
 var screens = {};
-['title', 'main', 'play', 'customize', 'settings', 'howto', 'credits', 'pause', 'over']
+['title', 'main', 'play', 'online', 'host', 'join', 'customize', 'settings',
+ 'howto', 'credits', 'pause', 'over']
   .forEach(function (n) { screens[n] = $('screen-' + n); });
 
 function showScreen(name) {
@@ -3292,7 +3845,11 @@ function updateTurnUI() {
   var dot = $('turn-dot');
   if (game.over) { el.textContent = 'Game over'; return; }
   var isAi = game.mode === 'ai' && game.turn === game.aiSide;
-  el.textContent = isAi ? 'Computer thinking' : sideName(game.turn) + ' to move';
+  if (game.mode === 'online') {
+    el.textContent = game.turn === net.mySide ? 'Your move' : 'Their move';
+  } else {
+    el.textContent = isAi ? 'Computer thinking' : sideName(game.turn) + ' to move';
+  }
   dot.style.background = '#' + new TH.Color(pieceColor(game.turn)).getHexString();
   $('score-light').textContent = game.stats.captures[SIDE_LIGHT];
   $('score-dark').textContent = game.stats.captures[SIDE_DARK];
@@ -3364,6 +3921,7 @@ function newGame(mode, level) {
   game.turn = SIDE_LIGHT;
   game.mode = mode || 'local';
   game.aiLevel = level || 'medium';
+  if (game.mode !== 'online') netCloseIfIdle();
   game.aiSide = SIDE_DARK;
   game.over = false;
   game.result = null;
@@ -3392,8 +3950,21 @@ function newGame(mode, level) {
   // would otherwise leave a new game viewed from whatever angle it stopped at.
   cam.targetTheta = 0;
   setCameraPreset('angled');
+  // Undo rewrites history both devices share, so it is off in networked play.
+  $('btn-undo').style.display = game.mode === 'online' ? 'none' : '';
+  $('btn-undo-pause').style.display = game.mode === 'online' ? 'none' : '';
+  $('btn-restart').style.display = game.mode === 'online' ? 'none' : '';
   musicSetTempo('game');
   refreshForcedIndicators();
+}
+
+/* Begins (or restarts) a networked game and seats the player on their own
+ * side of the board. */
+function startOnlineGame() {
+  newGame('online');
+  // Each device views the board from behind its own pieces.
+  if (net.mySide === SIDE_DARK) flipBoard(SIDE_DARK, null);
+  updateTurnUI();
 }
 
 /* Snapshot enough state to step one ply backwards. */
@@ -3432,6 +4003,13 @@ function commitMove(mv) {
   }
   mv = match;
 
+  // Relay before animating so the other device starts its animation in step.
+  // A move arriving FROM the network must not be echoed back.
+  if (game.mode === 'online' && !net.applyingRemote) {
+    netSend({ t: 'move', mv: { from: mv.from, to: mv.to, path: mv.path,
+                               captures: mv.captures, promo: mv.promo } });
+  }
+
   game.busy = true;
   deselect();
   hideForced();
@@ -3457,7 +4035,8 @@ function commitMove(mv) {
 
     if (checkGameEnd()) return;
 
-    // Board rotation between local two-player turns.
+    // Board rotation between local two-player turns. Online, each player keeps
+    // their own pieces nearest them for the whole game, so it never rotates.
     if (game.mode === 'local' && settings.rotateBoard) {
       game.busy = true;
       flipBoard(game.turn, function () {
@@ -3582,6 +4161,7 @@ function undoMove() {
 function goMenu() {
   ui.inGame = false;
   ui.paused = false;
+  netClose();
   cancelAi();
   showHud(false);
   deselect();
@@ -3653,13 +4233,25 @@ function wireUI() {
     ui.paused = false;
     hideAllScreens();
     showHud(true);
+    if (game.mode === 'online') {
+      netSend({ t: 'resign' });
+      finishGame(1 - net.mySide, 'by resignation');
+      return;
+    }
     finishGame(1 - (game.mode === 'ai' ? (1 - game.aiSide) : game.turn), 'by resignation');
   });
   $('btn-quit').addEventListener('click', function () { playSfx('click'); goMenu(); });
 
   // Game over.
   $('btn-again').addEventListener('click', function () {
-    playSfx('click'); newGame(game.mode, game.aiLevel);
+    playSfx('click');
+    if (game.mode === 'online') {
+      if (!net.connected) { toast('Not connected any more'); goMenu(); return; }
+      netSend({ t: 'rematch' });
+      startOnlineGame();
+      return;
+    }
+    newGame(game.mode, game.aiLevel);
   });
   $('btn-over-menu').addEventListener('click', function () { playSfx('click'); goMenu(); });
 
@@ -3675,6 +4267,20 @@ function wireUI() {
     else if (ui.inGame) flipBoard(game.turn, null);
   });
   bindSwitch('sw-fast', 'fastAnimations', null);
+  bindSwitch('sw-env', 'environment', function () { applyEnvironment(); });
+
+  $('zoom-slider').addEventListener('input', function () {
+    cam.drifting = false;
+    setZoom(this.value / 100, true);
+  });
+  $('zoom-slider').value = Math.round(cam.zoom * 100);
+
+  $('reset-view').addEventListener('click', function () {
+    cam.targetTheta = 0;
+    setZoom(1);
+    setCameraPreset('angled');
+    playSfx('click');
+  });
   bindSwitch('sw-mute', 'muted', function () { applyAudioSettings(); });
   // The switch drives the API rather than the flag: the browser is the source
   // of truth for fullscreen, and syncFullscreenUI writes the flag back.
@@ -3743,6 +4349,8 @@ function wireUI() {
   });
   syncColorInputs();
 
+  wireNetUI();
+
   // Keyboard shortcuts.
   window.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
@@ -3768,6 +4376,102 @@ function syncColorInputs() {
   var d = settings.colorDark !== null ? settings.colorDark : th.pieceDark;
   $('color-light').value = '#' + ('000000' + l.toString(16)).slice(-6);
   $('color-dark').value = '#' + ('000000' + d.toString(16)).slice(-6);
+}
+
+/* ---- LAN lobby wiring ----------------------------------------------------
+ * Clipboard access is unavailable in some contexts (a page opened straight
+ * from a file, an insecure origin), so every copy falls back to selecting the
+ * text and letting the user copy it themselves.
+ * ------------------------------------------------------------------------ */
+
+function netStatus(id, msg, cls) {
+  var el = $(id);
+  el.textContent = msg;
+  el.className = 'netstatus' + (cls ? ' ' + cls : '');
+}
+
+function copyFrom(el, statusId, okMsg) {
+  var text = el.value;
+  if (!text) return;
+  function fallback() {
+    el.focus(); el.select();
+    try { document.execCommand('copy'); netStatus(statusId, okMsg, 'ok'); }
+    catch (e) { netStatus(statusId, 'Select the code above and copy it by hand.'); }
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text)
+      .then(function () { netStatus(statusId, okMsg, 'ok'); })
+      .catch(fallback);
+  } else fallback();
+}
+
+function pasteInto(el, statusId) {
+  if (navigator.clipboard && navigator.clipboard.readText) {
+    navigator.clipboard.readText()
+      .then(function (t) { el.value = t; netStatus(statusId, 'Pasted.', 'ok'); })
+      .catch(function () { el.focus(); netStatus(statusId, 'Paste into the box above.'); });
+  } else { el.focus(); netStatus(statusId, 'Paste into the box above.'); }
+}
+
+function wireNetUI() {
+  $('btn-host').addEventListener('click', function () {
+    playSfx('click');
+    if (!netSupported()) { $('online-unsupported').style.display = ''; return; }
+    showScreen('host');
+    $('host-offer').value = '';
+    $('host-answer').value = '';
+    netStatus('host-status', 'Building your code\u2026');
+    netHost().then(function (code) {
+      $('host-offer').value = code;
+      netStatus('host-status', 'Send that code, then paste their reply below.');
+    }).catch(function (e) {
+      netStatus('host-status', 'Could not start hosting: ' + e.message, 'err');
+    });
+  });
+
+  $('btn-join').addEventListener('click', function () {
+    playSfx('click');
+    if (!netSupported()) { $('online-unsupported').style.display = ''; return; }
+    showScreen('join');
+    $('join-offer').value = '';
+    $('join-answer').value = '';
+    netStatus('join-status', "Paste the host's code, then press Continue.");
+  });
+
+  $('host-copy').addEventListener('click', function () {
+    copyFrom($('host-offer'), 'host-status', 'Code copied — send it to the other device.');
+  });
+  $('host-paste').addEventListener('click', function () { pasteInto($('host-answer'), 'host-status'); });
+  $('host-connect').addEventListener('click', function () {
+    playSfx('click');
+    netStatus('host-status', 'Connecting\u2026');
+    netHostAccept($('host-answer').value).then(function () {
+      netStatus('host-status', 'Connected. Starting the game\u2026', 'ok');
+    }).catch(function (e) {
+      netStatus('host-status', e.message || 'That code was not accepted.', 'err');
+    });
+  });
+  $('host-cancel').addEventListener('click', function () {
+    playSfx('click'); netClose(); showScreen('online');
+  });
+
+  $('join-paste').addEventListener('click', function () { pasteInto($('join-offer'), 'join-status'); });
+  $('join-copy').addEventListener('click', function () {
+    copyFrom($('join-answer'), 'join-status', 'Reply copied — send it back to the host.');
+  });
+  $('join-go').addEventListener('click', function () {
+    playSfx('click');
+    netStatus('join-status', 'Building your reply\u2026');
+    netJoin($('join-offer').value).then(function (code) {
+      $('join-answer').value = code;
+      netStatus('join-status', 'Send that reply back. The game starts by itself.', 'ok');
+    }).catch(function (e) {
+      netStatus('join-status', e.message || 'That code could not be read.', 'err');
+    });
+  });
+  $('join-cancel').addEventListener('click', function () {
+    playSfx('click'); netClose(); showScreen('online');
+  });
 }
 
 function pauseGame() {
@@ -3801,7 +4505,7 @@ function onResize() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
   renderer.setSize(w, h, false);
 
-  if (!cam.drifting) cam.targetRadius = presetRadius(cam.preset);
+  if (!cam.drifting) cam.targetRadius = applyZoom(presetRadius(cam.preset));
 }
 
 function isSmallScreen() {
@@ -3852,6 +4556,12 @@ function boot() {
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerUp);
   canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  canvas.addEventListener('wheel', function (e) {
+    if (!ui.inGame || ui.paused) return;
+    e.preventDefault();
+    cam.drifting = false;
+    setZoom(cam.zoom * (1 - Math.max(-120, Math.min(120, e.deltaY)) * 0.0016));
+  }, { passive: false });
 
   // First gesture anywhere unlocks audio (browser autoplay policy).
   window.addEventListener('pointerdown', ensureAudio, { once: false });
@@ -3872,6 +4582,12 @@ window.__kingsrow = {
   searchBestMove: searchBestMove, undoMove: undoMove, showScreen: showScreen,
   piecePool: piecePool, THEMES: THEMES, PIECE_SETS: PIECE_SETS,
   squareMeshes: squareMeshes, MAT: MAT, isPlayable: isPlayable,
+  envParts: envParts, boardParts: boardParts, applyEnvironment: applyEnvironment,
+  net: net, netHost: netHost, netJoin: netJoin, netHostAccept: netHostAccept,
+  netSupported: netSupported, packSignal: packSignal, unpackSignal: unpackSignal,
+  setZoom: setZoom, setCameraPreset: setCameraPreset,
+  humanControlsTest: humanControls,
+  cam: function () { return cam; }, sceneRef: function () { return scene; },
   applyTheme: applyTheme, applyPieceSet: applyPieceSet, syncPiecesToBoard: syncPiecesToBoard,
   idx: idx, SQUARE_NUMBER: SQUARE_NUMBER, tweens: tweens, renderer: function(){ return renderer; }
 };
