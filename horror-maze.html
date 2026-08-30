@@ -23,6 +23,17 @@
     position:fixed; inset:0; pointer-events:none; z-index:5;
   }
   #vignette { box-shadow: inset 0 0 22vw 9vw rgba(0,0,0,.92), inset 0 0 40vw 2vw rgba(0,0,0,.6); }
+  /* film grain: one small tiled noise image, shuffled by a compositor-only animation */
+  #grain { position:fixed; left:-50%; top:-50%; width:200%; height:200%; z-index:4;
+           pointer-events:none; opacity:.55; mix-blend-mode:overlay;
+           animation:grainShift .5s steps(1) infinite; will-change:transform; }
+  @keyframes grainShift {
+    0%   { transform:translate(0,0) }
+    25%  { transform:translate(-2%,1.5%) }
+    50%  { transform:translate(1.5%,-2%) }
+    75%  { transform:translate(-1%,-1%) }
+    100% { transform:translate(2%,1%) }
+  }
   #redpulse { box-shadow: inset 0 0 15vw 1vw rgba(145,0,0,.85); opacity:0; transition:none; }
 
   /* ---- HUD ---- */
@@ -59,6 +70,15 @@
               left:calc(14px + env(safe-area-inset-left)); top:calc(14px + env(safe-area-inset-top));
               touch-action:manipulation; }
   body.touch #pauseBtn { display:block; }
+  #torchBtn { position:fixed; z-index:8; display:none; width:56px; height:56px;
+              border:1px solid rgba(232,226,214,.28); border-radius:50%;
+              background:rgba(0,0,0,.35); touch-action:manipulation;
+              right:calc(20px + env(safe-area-inset-right));
+              bottom:calc(24px + env(safe-area-inset-bottom)); }
+  #torchBtn svg { width:26px; height:26px; margin:14px; fill:#e8dfa8; filter:drop-shadow(0 0 6px rgba(216,197,106,.8)); }
+  #torchBtn.off svg { fill:#4a4a48; filter:none; }
+  #torchBtn.off { border-color:rgba(232,226,214,.14); }
+  body.touch #torchBtn { display:block; }
   body.touch #crosshair { opacity:.5; }
   /* the HUD is thumb-sized on a phone, and the bars sit clear of the left stick */
   body.touch #hud { width:min(42vw,220px); bottom:auto; top:calc(14px + env(safe-area-inset-top));
@@ -86,11 +106,15 @@
 </head>
 <body>
 
+<div id="grain"></div>
 <div id="vignette"></div>
 <div id="redpulse"></div>
 <div id="crosshair"></div>
 <div id="stick"><div id="knob"></div></div>
 <div id="pauseBtn">❚❚</div>
+<div id="torchBtn" title="Toggle flashlight (F)">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6v4l-1.2 2v12h-3.6V8L9 6z"/></svg>
+</div>
 
 <div id="hud">
   <div class="row"><div class="lbl">STAMINA</div><div class="bar"><i id="staminaFill"></i></div></div>
@@ -103,7 +127,7 @@
   <h1>THE MAZE</h1>
   <p>Something else is in here with you. Find the way out before it finds you.
      Follow the dim green light. Batteries lie in the dead ends.</p>
-  <div class="keys" id="controlHint">WASD MOVE &nbsp;·&nbsp; MOUSE LOOK &nbsp;·&nbsp; SHIFT SPRINT &nbsp;·&nbsp; ESC PAUSE</div>
+  <div class="keys" id="controlHint">WASD MOVE &nbsp;·&nbsp; MOUSE LOOK &nbsp;·&nbsp; SHIFT SPRINT &nbsp;·&nbsp; F TORCH &nbsp;·&nbsp; ESC PAUSE</div>
   <p id="cdnFail" style="display:none;color:#b45">Three.js could not be fetched from the CDN.
      Check the connection and reload the page.</p>
   <button id="startBtn">ENTER</button>
@@ -153,21 +177,23 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 /* ==========================================================================
    CONFIG
    ========================================================================== */
-const CELLS      = 25;            // maze is CELLS x CELLS rooms
-const GW         = CELLS * 2 + 1; // ...which becomes a 51x51 tile grid (walls are tiles too)
+const CELLS      = 15;            // maze is CELLS x CELLS rooms
+const GW         = CELLS * 2 + 1; // ...which becomes a 31x31 tile grid (walls are tiles too)
 const TILE       = 3;             // world units per tile
 const WALL_H     = 6;             // tall enough that you can never see over a wall
-const EXTRA_LOOPS= 14;            // a few carved-out walls turn the perfect maze into a chaseable one
+const EXTRA_LOOPS= 9;             // a few carved-out walls turn the perfect maze into a chaseable one
 const PLAYER_R   = 0.42;
 const EYE_H      = 1.62;
 const WALK       = 3.1;
 const SPRINT     = 5.9;
 const ACCEL      = 12;            // ground acceleration (units/s^2), gives a little weight
 const STAM_MAX   = 100, STAM_DRAIN = 21, STAM_REFILL = 11, STAM_DELAY = 0.9;
-const BATT_MAX   = 100, BATT_DRAIN = 100/165, BATT_PICKUP = 42;
+const BATT_MAX   = 100, BATT_DRAIN = 100/125, BATT_PICKUP = 42;   // only drains while lit
 const MON_PATROL = 2.6, MON_HUNT = 4.7, MON_SEARCH = 3.5;  // slower than sprint, faster than walk
-const SIGHT_RANGE= 15, HEAR_SPRINT = 20, CATCH_DIST = 1.15;
-const MIN_SPAWN_CELLS = 15;       // monster never spawns within this many maze cells of the player
+const SIGHT_LIT  = 15;            // how far it sees you while your torch is burning
+const SIGHT_DARK = 6.5;           // ...and in the dark, which is the reason to switch off
+const HEAR_SPRINT = 20, CATCH_DIST = 1.15;
+const MIN_SPAWN_CELLS = 8;        // monster never spawns within this many maze cells of the player
 const FOG_DENSITY= 0.062;
 
 // Touch devices get an on-screen thumbstick + drag-to-look instead of pointer lock.
@@ -177,6 +203,8 @@ const STICK_R    = 58;        // px from the stick origin that counts as full de
 const SPRINT_MAG = 0.92;      // push the stick past this and the player sprints
 const LOOK_SENS  = 0.0034;    // radians of camera turn per pixel dragged
 const HFOV       = 100;       // horizontal field of view (deg) held constant across aspects
+
+const MAX_ANISO  = 8;         // clamped against the GPU's real limit once the renderer exists
 
 const clamp = (v,a,b) => v < a ? a : v > b ? b : v;
 const lerp  = (a,b,t) => a + (b-a)*t;
@@ -202,38 +230,71 @@ function fbm(lat,u,v,oct=4,f0=4){
   return s/norm;
 }
 
-// Rough, damp concrete. Returns { map, normalMap } — desaturated, slightly cold.
+// Rough, damp concrete. Returns { map, normalMap, roughnessMap } — desaturated and cold.
+// The roughness map is what sells "damp": wet patches go glossy and catch the torch.
 function concrete(size, opt={}){
   const base = opt.base ?? 96, wet = opt.wet ?? 1, rep = opt.repeat ?? 1;
-  const latA = lattice(), latB = lattice(), latC = lattice();
+  const latA = lattice(), latB = lattice(), latC = lattice(), latD = lattice();
   const cv = document.createElement('canvas'); cv.width = cv.height = size;
   const ctx = cv.getContext('2d'), img = ctx.createImageData(size,size);
   const height = new Float32Array(size*size);
+  const rcv = document.createElement('canvas'); rcv.width = rcv.height = size;
+  const rctx = rcv.getContext('2d'), rimg = rctx.createImageData(size,size);
+  const seamSpacing = opt.seams ? size/opt.seams : 0;
 
   for (let y=0;y<size;y++) for (let x=0;x<size;x++){
     const u=x/size, v=y/size, i=y*size+x;
-    const h  = fbm(latA,u,v,5,4);                     // coarse pitting
-    const fine = fbm(latB,u,v,3,22);                  // aggregate grain
-    const stain = Math.pow(fbm(latC,u*0.6,v*0.18,3,3), 2.2) * wet; // vertical damp streaks
+    const h     = fbm(latA,u,v,5,4);                      // coarse pitting
+    const fine  = fbm(latB,u,v,3,22);                     // aggregate grain
+    const stain = Math.pow(fbm(latC,u*0.6,v*0.18,3,3), 2.2) * wet;   // damp streaks running down
+    const pool  = opt.puddles ? clamp((fbm(latD,u,v,2,2.2)-0.52)*3.4, 0, 1) : 0;
     const grain = Math.random()*0.05;
     let val = base * (0.62 + 0.72*h) + fine*38 - stain*115 + grain*90 - 20;
-    val = clamp(val, 6, 210);
-    height[i] = h*0.7 + fine*0.3 - stain*0.35;
+    let hh  = h*0.7 + fine*0.3 - stain*0.35;
+
+    // horizontal formwork seams: a dark groove with a pale lip under it
+    if (seamSpacing){
+      const m = y % seamSpacing, d = Math.min(m, seamSpacing - m);
+      if (d < 2.2){ val -= 52*(1 - d/2.2); hh -= 0.35*(1 - d/2.2); }
+      else if (m < 4.5){ val += 12*(1 - (m-2.2)/2.3); }
+    }
+    val = clamp(val * (1 - pool*0.42), 5, 214);
+    height[i] = hh;
+
     const p=i*4;
-    img.data[p]   = val*0.99;                          // very slight cold tint keeps it desaturated
+    img.data[p]   = val*0.99;                              // faint cold cast keeps it desaturated
     img.data[p+1] = val*1.00;
-    img.data[p+2] = val*1.05;
+    img.data[p+2] = val*1.06;
     img.data[p+3] = 255;
+
+    // three.js reads roughness from the green channel
+    const r = clamp(0.97 - stain*0.42 - pool*0.72, 0.18, 1) * 255;
+    rimg.data[p] = rimg.data[p+1] = rimg.data[p+2] = r;
+    rimg.data[p+3] = 255;
   }
   ctx.putImageData(img,0,0);
+  rctx.putImageData(rimg,0,0);
 
-  // Sobel the height field into a tangent-space normal map so the flashlight catches the roughness.
+  // hairline cracks, drawn as jagged walks across the surface
+  ctx.globalAlpha = 0.4; ctx.strokeStyle = '#111113'; ctx.lineCap = 'round';
+  for (let n=0; n<(opt.cracks ?? 5); n++){
+    let x = Math.random()*size, y = Math.random()*size, a = Math.random()*Math.PI*2;
+    ctx.lineWidth = rnd(0.35,0.9); ctx.beginPath(); ctx.moveTo(x,y);
+    for (let k=0;k<9;k++){
+      a += rnd(-0.8,0.8); x += Math.cos(a)*rnd(3,9); y += Math.sin(a)*rnd(3,9);
+      ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  // Sobel the height field into a tangent-space normal map so the torch catches the roughness
   const ncv = document.createElement('canvas'); ncv.width = ncv.height = size;
   const nctx = ncv.getContext('2d'), nimg = nctx.createImageData(size,size);
   const H=(x,y)=>height[(((y%size)+size)%size)*size + (((x%size)+size)%size)];
   for (let y=0;y<size;y++) for (let x=0;x<size;x++){
-    const dx = (H(x+1,y)-H(x-1,y)) * 3.0;
-    const dy = (H(x,y+1)-H(x,y-1)) * 3.0;
+    const dx = (H(x+1,y)-H(x-1,y)) * 3.2;
+    const dy = (H(x,y+1)-H(x,y-1)) * 3.2;
     const len = Math.hypot(dx,dy,1);
     const p=(y*size+x)*4;
     nimg.data[p]   = (-dx/len*0.5+0.5)*255;
@@ -245,30 +306,49 @@ function concrete(size, opt={}){
 
   const map = new THREE.CanvasTexture(cv);
   const nrm = new THREE.CanvasTexture(ncv);
-  for (const t of [map,nrm]){
+  const rgh = new THREE.CanvasTexture(rcv);
+  for (const t of [map,nrm,rgh]){
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(rep,rep);
-    t.anisotropy = 4;
+    t.repeat.set(rep, opt.repeatY ?? rep);
+    t.anisotropy = MAX_ANISO;
   }
   map.colorSpace = THREE.SRGBColorSpace;
-  return { map, normalMap:nrm };
+  return { map, normalMap:nrm, roughnessMap:rgh };
 }
 
-// Soft radial black blob used as the monster's fake contact shadow (cheaper than a shadow map).
-function blobTexture(){
+// Soft radial blob: the monster's fake contact shadow, and (tinted) every glow sprite.
+function blobTexture(inner, mid){
   const cv = document.createElement('canvas'); cv.width = cv.height = 128;
   const c = cv.getContext('2d');
-  const g = c.createRadialGradient(64,64,2,64,64,62);
-  g.addColorStop(0,'rgba(0,0,0,.9)'); g.addColorStop(.55,'rgba(0,0,0,.45)'); g.addColorStop(1,'rgba(0,0,0,0)');
+  const g = c.createRadialGradient(64,64,1,64,64,63);
+  g.addColorStop(0, inner); g.addColorStop(0.45, mid); g.addColorStop(1,'rgba(0,0,0,0)');
   c.fillStyle = g; c.fillRect(0,0,128,128);
   return new THREE.CanvasTexture(cv);
 }
 
+// Film grain, handed to CSS as a data URL and scrolled by a keyframe animation.
+function grainDataURL(){
+  const n = 96, cv = document.createElement('canvas'); cv.width = cv.height = n;
+  const c = cv.getContext('2d'), img = c.createImageData(n,n);
+  for (let i=0;i<n*n;i++){
+    const v = Math.random()*255, p=i*4;
+    img.data[p] = img.data[p+1] = img.data[p+2] = v;
+    img.data[p+3] = 26;
+  }
+  c.putImageData(img,0,0);
+  return cv.toDataURL('image/png');
+}
+
 const TEX = {
-  wall  : concrete(256, { base:100, wet:1.0, repeat:1 }),
-  floor : concrete(256, { base:74,  wet:1.4, repeat:26 }),
-  blob  : blobTexture()
+  // walls tile twice vertically so a 3x6m face is not one stretched copy of the image
+  wall  : concrete(320, { base:100, wet:1.0, repeat:2, repeatY:4, seams:2, cracks:3 }),
+  floor : concrete(256, { base:76,  wet:1.4, repeat:24, puddles:true, cracks:3 }),
+  blob  : blobTexture('rgba(0,0,0,.92)','rgba(0,0,0,.42)'),
+  glow  : blobTexture('rgba(255,255,255,1)','rgba(255,255,255,.28)')
 };
+// the ceiling is the floor image again at a different scale — no second generation pass
+TEX.ceil = { map:TEX.floor.map.clone(), normalMap:TEX.floor.normalMap.clone(), roughnessMap:TEX.floor.roughnessMap.clone() };
+for (const k in TEX.ceil){ TEX.ceil[k].repeat.set(13,13); TEX.ceil[k].needsUpdate = true; }
 
 /* ==========================================================================
    MAZE — recursive backtracking on a CELLS x CELLS room grid, expanded into
@@ -498,6 +578,19 @@ class Sfx {
     src.connect(ng); ng.connect(shaper); src.start(t); src.stop(t+1.0);
   }
 
+  // dry plastic switch click; a lower thunk when the light dies
+  click(on){
+    const c = this.ctx, t = this.now();
+    const src = c.createBufferSource(); src.buffer = this.noise;
+    const bp = c.createBiquadFilter(); bp.type='bandpass';
+    bp.frequency.value = on ? 2400 : 1500; bp.Q.value = 6;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.22, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t+0.05);
+    src.connect(bp); bp.connect(g); g.connect(this.master);
+    src.start(t); src.stop(t+0.07);
+  }
+
   pickup(){
     const c = this.ctx, t = this.now();
     [660, 990].forEach((f,i) => {
@@ -529,6 +622,11 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.25;
 document.body.appendChild(renderer.domElement);
+
+// now that we know the GPU, cap anisotropy at what it actually supports
+const aniso = Math.min(MAX_ANISO, renderer.capabilities.getMaxAnisotropy());
+for (const set of [TEX.wall, TEX.floor, TEX.ceil])
+  for (const k in set){ set[k].anisotropy = aniso; set[k].needsUpdate = true; }
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
@@ -576,6 +674,7 @@ const tMove = { id:null, ox:0, oy:0, x:0, y:0, mag:0 };
 const tLook = { id:null, x:0, y:0 };
 const stickEl = document.getElementById('stick');
 const knobEl  = document.getElementById('knob');
+const torchBtn = document.getElementById('torchBtn');   // touch-only button, keyboard uses F
 const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch(e){} };
 
 function stickReset(){
@@ -641,9 +740,11 @@ if (IS_TOUCH){
 }
 
 // --- lights that live with the camera -------------------------------------
-const ambient = new THREE.AmbientLight(0x1a2230, 0.09);    // barely-there so pure black isn't flat
+// barely-there fill so pure black reads as depth rather than a hole; cold from above,
+// almost nothing from below, which keeps the floor darker than the ceiling
+const ambient = new THREE.HemisphereLight(0x2b3a52, 0x08080a, 0.09);
 scene.add(ambient);
-const flashlight = new THREE.SpotLight(0xfff2d6, 26, 32, 0.55, 0.55, 1.0);
+const flashlight = new THREE.SpotLight(0xf6f2e2, 26, 32, 0.55, 0.55, 1.0);
 flashlight.position.set(0.14, -0.12, 0);
 flashlight.target.position.set(0.14, -0.20, -1);   // straight down the barrel, angled a touch down
 camera.add(flashlight, flashlight.target);
@@ -668,15 +769,19 @@ const pickupLights = [0,1].map(() => {
 let openTiles = [];            // flat indices of every walkable tile
 
 const wallMat = new THREE.MeshStandardMaterial({
-  map: TEX.wall.map, normalMap: TEX.wall.normalMap,
-  roughness: 0.97, metalness: 0.0, color: 0xffffff
+  map: TEX.wall.map, normalMap: TEX.wall.normalMap, roughnessMap: TEX.wall.roughnessMap,
+  roughness: 1.0, metalness: 0.02, color: 0xffffff
 });
-wallMat.normalScale.set(0.9, 0.9);
+wallMat.normalScale.set(1.1, 1.1);
 const floorMat = new THREE.MeshStandardMaterial({
-  map: TEX.floor.map, normalMap: TEX.floor.normalMap,
-  roughness: 0.95, metalness: 0.0, color: 0xb2b2b6
+  map: TEX.floor.map, normalMap: TEX.floor.normalMap, roughnessMap: TEX.floor.roughnessMap,
+  roughness: 1.0, metalness: 0.06, color: 0xb2b2b6      // slight metalness makes puddles glint
 });
-const ceilMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2c, roughness: 1 });
+floorMat.normalScale.set(0.8, 0.8);
+const ceilMat = new THREE.MeshStandardMaterial({
+  map: TEX.ceil.map, normalMap: TEX.ceil.normalMap, roughnessMap: TEX.ceil.roughnessMap,
+  roughness: 1.0, metalness: 0.0, color: 0x4a4a4e
+});
 const wallGeo = new THREE.BoxGeometry(TILE, WALL_H, TILE);
 
 function buildWorld(spawnTile){
@@ -691,7 +796,7 @@ function buildWorld(spawnTile){
   solids.forEach(([x,y],i) => {
     m.makeTranslation(tileToWorld(x), WALL_H/2, tileToWorld(y));
     walls.setMatrixAt(i, m);
-    const v = rnd(0.42, 0.78);                 // per-block grime variation, cold desaturated grey
+    const v = rnd(0.50, 0.70);                 // per-block grime variation, cold desaturated grey
     walls.setColorAt(i, col.setRGB(v*0.98, v, v*1.06));
   });
   walls.instanceMatrix.needsUpdate = true;
@@ -731,7 +836,17 @@ function buildWorld(spawnTile){
   frame.position.copy(exitPos);
   const exitLight = new THREE.PointLight(0x35ff88, 1.7, 8, 2);
   exitLight.position.set(exitPos.x, 1.6, exitPos.z);
-  world.add(frame, exitLight);
+  // an additive halo in the doorway and a pool of it spilling onto the floor
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+    map:TEX.glow, color:0x2fe07a, blending:THREE.AdditiveBlending,
+    transparent:true, depthWrite:false, fog:true, opacity:0.5 }));
+  halo.scale.set(3.4,3.4,1); halo.position.set(exitPos.x, 1.3, exitPos.z);
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(3.6,3.6), new THREE.MeshBasicMaterial({
+    map:TEX.glow, color:0x1e9a52, blending:THREE.AdditiveBlending,
+    transparent:true, depthWrite:false, fog:true, opacity:0.55 }));
+  pool.rotation.x = -Math.PI/2; pool.position.set(exitPos.x, 0.03, exitPos.z);
+  world.add(frame, exitLight, halo, pool);
+  world.userData.halo = halo;
   world.userData.exitLight = exitLight;
 
   // ---- batteries: 3-5 of them, tucked into dead ends far from the player ----
@@ -751,6 +866,13 @@ function buildWorld(spawnTile){
       new THREE.MeshStandardMaterial({ color:0x1d2a20, emissive:0x2fd06a, emissiveIntensity:0.9, roughness:0.6 })
     );
     mesh.position.set(bx, 0.55, bz);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.05, 10),
+      new THREE.MeshStandardMaterial({ color:0x0d1410, roughness:0.4, metalness:0.6 }));
+    cap.position.y = 0.16; mesh.add(cap);
+    const spark = new THREE.Sprite(new THREE.SpriteMaterial({
+      map:TEX.glow, color:0x49ff96, blending:THREE.AdditiveBlending,
+      transparent:true, depthWrite:false, fog:true, opacity:0.6 }));
+    spark.scale.set(0.9,0.9,1); mesh.add(spark);
     world.add(mesh);
     batteries.push({ mesh, pos:new THREE.Vector3(bx,0.55,bz), taken:false });
   }
@@ -759,7 +881,7 @@ function buildWorld(spawnTile){
 function disposeWorld(){
   if (!world) return;
   world.traverse(o => {
-    if (o.isMesh || o.isInstancedMesh){
+    if (o.isMesh || o.isInstancedMesh || o.isSprite){
       if (o.geometry && o.geometry !== wallGeo) o.geometry.dispose();
       // shared materials (wall/floor/ceil) are reused between runs; only kill one-offs
       if (o.material && ![wallMat, floorMat, ceilMat].includes(o.material)) o.material.dispose();
@@ -769,33 +891,121 @@ function disposeWorld(){
   world = null;
 }
 
+/* --- dust: a small cloud of motes that follows the player and wraps around them,
+   so a few hundred points cover the whole maze and only ever drift through the beam --- */
+const DUST_N = 170, DUST_R = 7;
+const dustGeo = new THREE.BufferGeometry();
+const dustArr = new Float32Array(DUST_N*3), dustVel = new Float32Array(DUST_N);
+for (let i=0;i<DUST_N;i++){
+  dustArr[i*3]   = rnd(-DUST_R, DUST_R);
+  dustArr[i*3+1] = rnd(0.1, 4.2);
+  dustArr[i*3+2] = rnd(-DUST_R, DUST_R);
+  dustVel[i]     = rnd(-0.16, 0.16);
+}
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustArr, 3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
+  size:0.075, map:TEX.glow, color:0x9fb0c4, transparent:true, opacity:0.28,
+  blending:THREE.AdditiveBlending, depthWrite:false, fog:true, sizeAttenuation:true
+}));
+scene.add(dust);
+
+function updateDust(dt){
+  const a = dustArr, px = player.pos.x, pz = player.pos.z;
+  for (let i=0;i<DUST_N;i++){
+    let x = a[i*3], y = a[i*3+1] + dustVel[i]*dt, z = a[i*3+2];
+    if (y > 4.3) y = 0.1; else if (y < 0.05) y = 4.2;
+    x += Math.sin(clock.elapsed*0.5 + i)*dt*0.06;
+    z += Math.cos(clock.elapsed*0.4 + i*1.7)*dt*0.06;
+    if (x - px >  DUST_R) x -= 2*DUST_R; else if (x - px < -DUST_R) x += 2*DUST_R;
+    if (z - pz >  DUST_R) z -= 2*DUST_R; else if (z - pz < -DUST_R) z += 2*DUST_R;
+    a[i*3] = x; a[i*3+1] = y; a[i*3+2] = z;
+  }
+  dustGeo.attributes.position.needsUpdate = true;
+  // motes are only believable when something is lighting them
+  dust.material.opacity = (player.torch && player.battery > 0) ? 0.28 : 0.06;
+}
+
 /* ==========================================================================
    MONSTER — pure black silhouette, two faint eyes, A* brain, three states.
    ========================================================================== */
-const BLACK = new THREE.MeshBasicMaterial({ color:0x000000, fog:true });
-const EYE_MAT = new THREE.MeshBasicMaterial({ color:0xff4a26, fog:true });
+const BLACK   = new THREE.MeshBasicMaterial({ color:0x000000, fog:true });
+const EYE_MAT = new THREE.MeshBasicMaterial({ color:0xff5a30, fog:true });
 
+// A two-bone limb: root rotates at the shoulder/hip, joint at the elbow/knee, tip carries
+// the hand or foot. Rotating root.x and joint.x is enough for a whole walk cycle.
+function jointLimb(parent, x, y, uLen, lLen, rU, rL){
+  const root = new THREE.Group(); root.position.set(x, y, 0); parent.add(root);
+  const upper = new THREE.Mesh(new THREE.CapsuleGeometry(rU, uLen, 3, 6), BLACK);
+  upper.position.y = -uLen/2; root.add(upper);
+  const joint = new THREE.Group(); joint.position.y = -uLen; root.add(joint);
+  const lower = new THREE.Mesh(new THREE.CapsuleGeometry(rL, lLen, 3, 6), BLACK);
+  lower.position.y = -lLen/2; joint.add(lower);
+  const tip = new THREE.Group(); tip.position.y = -lLen; joint.add(tip);
+  return { root, joint, tip };
+}
+
+// Gaunt, over-tall, hunched. Everything is unlit black, so it only ever reads as a hole in
+// the corridor — the shape has to do all the work, which is why it is jointed rather than
+// a stack of boxes. The eyes are the one thing that emits.
 function buildMonsterMesh(){
   const g = new THREE.Group();
-  const part = (geo, x,y,z) => { const m = new THREE.Mesh(geo, BLACK); m.position.set(x,y,z); g.add(m); return m; };
-  part(new THREE.CapsuleGeometry(0.30, 0.85, 3, 8), 0, 1.28, 0);      // torso
-  const head = part(new THREE.SphereGeometry(0.25, 12, 10), 0, 1.98, 0);
-  head.scale.set(1, 1.25, 0.92);                                       // long, wrong-shaped skull
-  const armL = part(new THREE.CapsuleGeometry(0.075, 0.85, 2, 6), -0.40, 1.30, 0);
-  const armR = part(new THREE.CapsuleGeometry(0.075, 0.85, 2, 6),  0.40, 1.30, 0);
-  const legL = part(new THREE.CapsuleGeometry(0.095, 0.80, 2, 6), -0.15, 0.52, 0);
-  const legR = part(new THREE.CapsuleGeometry(0.095, 0.80, 2, 6),  0.15, 0.52, 0);
-  // sat proud of the skull so they read as two pinpricks in the dark, never occluded by it
-  const eyeGeo = new THREE.SphereGeometry(0.05, 8, 6);
-  const eyeL = new THREE.Mesh(eyeGeo, EYE_MAT), eyeR = new THREE.Mesh(eyeGeo, EYE_MAT);
-  eyeL.position.set(-0.095, 2.02, -0.27); eyeR.position.set(0.095, 2.02, -0.27);
-  g.add(eyeL, eyeR);
+
+  // legs hang from the hips and stay under the body when it leans
+  const legL = jointLimb(g, -0.135, 1.02, 0.46, 0.48, 0.085, 0.062);
+  const legR = jointLimb(g,  0.135, 1.02, 0.46, 0.48, 0.085, 0.062);
+  for (const leg of [legL, legR]){
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 0.26), BLACK);
+    foot.position.set(0, -0.03, -0.05); leg.tip.add(foot);
+  }
+
+  // torso pivots at the hips so the hunch bends the body, not the legs
+  const body = new THREE.Group(); body.position.y = 1.02; g.add(body);
+  const part = (geo, y, z=0) => { const m = new THREE.Mesh(geo, BLACK); m.position.set(0,y,z); body.add(m); return m; };
+  part(new THREE.CapsuleGeometry(0.145, 0.10, 3, 8), 0.02);              // pelvis
+  const spine = part(new THREE.CapsuleGeometry(0.15, 0.30, 3, 8), 0.26);  // waist
+  spine.scale.set(1, 1, 0.82);
+  const chest = part(new THREE.CapsuleGeometry(0.205, 0.24, 3, 8), 0.54);
+  chest.scale.set(1, 1, 0.72);                                           // flat, starved ribcage
+  const clav = part(new THREE.CapsuleGeometry(0.075, 0.40, 3, 6), 0.66);
+  clav.rotation.z = Math.PI/2;                                           // shoulder bar
+  part(new THREE.CylinderGeometry(0.052, 0.062, 0.20, 6), 0.80, -0.02);  // neck
+
+  const head = new THREE.Group(); head.position.set(0, 0.95, -0.02); body.add(head);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.20, 14, 12), BLACK);
+  skull.scale.set(0.86, 1.42, 1.02);                                     // long, featureless
+  head.add(skull);
+
+  // eyes: a hard core plus an additive halo, the only light it gives off
+  const eyeGeo = new THREE.SphereGeometry(0.035, 8, 6);
+  const glowMat = new THREE.SpriteMaterial({
+    map: TEX.glow, color: 0xff4a20, blending: THREE.AdditiveBlending,
+    transparent: true, depthWrite: false, fog: true, opacity: 0.85
+  });
+  const halos = [];
+  for (const sx of [-0.072, 0.072]){
+    const eye = new THREE.Mesh(eyeGeo, EYE_MAT);
+    eye.position.set(sx, 0.05, -0.205); head.add(eye);
+    const halo = new THREE.Sprite(glowMat.clone());
+    halo.position.set(sx, 0.05, -0.215); halo.scale.set(0.34, 0.34, 1);
+    head.add(halo); halos.push(halo);
+  }
+
+  // long arms that hang past the knees, ending in a tapered claw instead of a hand
+  const armL = jointLimb(body, -0.275, 0.60, 0.44, 0.46, 0.062, 0.05);
+  const armR = jointLimb(body,  0.275, 0.60, 0.44, 0.46, 0.062, 0.05);
+  for (const arm of [armL, armR]){
+    const claw = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.26, 6), BLACK);
+    claw.position.y = -0.11; claw.rotation.x = Math.PI;   // point the taper downwards
+    arm.tip.add(claw);
+  }
+
   // fake shadow: a soft dark decal on the floor instead of a real shadow map
-  const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.7,1.7),
-    new THREE.MeshBasicMaterial({ map:TEX.blob, transparent:true, depthWrite:false, opacity:0.85, fog:true }));
+  const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.9,1.9),
+    new THREE.MeshBasicMaterial({ map:TEX.blob, transparent:true, depthWrite:false, opacity:0.9, fog:true }));
   decal.rotation.x = -Math.PI/2; decal.position.y = 0.02;
   g.add(decal);
-  return { group:g, armL, armR, legL, legR, head };
+
+  return { group:g, body, head, armL, armR, legL, legR, halos };
 }
 
 class Monster {
@@ -838,13 +1048,17 @@ class Monster {
 
   senses(player, dt){
     const d = this.pos.distanceTo(player.pos);
-    const canSee = d < SIGHT_RANGE && losClear(this.pos.x, this.pos.z, player.pos.x, player.pos.z);
+    // a burning torch is a beacon; in the dark it has to be almost on top of you
+    const range = (player.torch && player.battery > 0) ? SIGHT_LIT : SIGHT_DARK;
+    const canSee = d < range && losClear(this.pos.x, this.pos.z, player.pos.x, player.pos.z);
     const heard  = player.sprinting && d < HEAR_SPRINT;
     return { d, canSee, heard, aware: canSee || heard };
   }
 
   update(dt, player){
     const s = this.senses(player, dt);
+    // 21 little meshes are not worth drawing once the fog has swallowed them whole
+    this.group.visible = s.d < 24;
     this.repath -= dt; this.screechCd -= dt; this.wanderCd -= dt;
 
     // ---- state machine ----
@@ -921,13 +1135,39 @@ class Monster {
   }
 
   animate(dt, speed){
-    this.stepPhase += dt * (2.0 + speed*1.5);
-    const sw = Math.sin(this.stepPhase) * (0.25 + speed*0.11);
-    this.legL.rotation.x =  sw;  this.legR.rotation.x = -sw;
-    this.armL.rotation.x = -sw*1.3; this.armR.rotation.x = sw*1.3;
-    // stalking bob; the head cants over when hunting
-    this.group.position.y = Math.abs(Math.sin(this.stepPhase)) * 0.045 * (speed>0?1:0);
-    this.head.rotation.z = this.state === 'HUNT' ? Math.sin(this.stepPhase*0.5)*0.25 - 0.2 : 0;
+    const running = this.state === 'HUNT';
+    this.stepPhase += dt * (1.7 + speed*1.9);
+    if (!this.group.visible) return;          // nothing to pose while it is out of sight
+    const g = clamp(speed / MON_HUNT, 0, 1);          // 0 standing still, 1 flat out
+    const p = this.stepPhase, swing = 0.60*g + 0.05;
+
+    // legs: hips swing, knees fold backwards only
+    this.legL.root.rotation.x  =  Math.sin(p)*swing;
+    this.legR.root.rotation.x  =  Math.sin(p+Math.PI)*swing;
+    this.legL.joint.rotation.x = -Math.max(0, Math.sin(p-0.9))*(0.95*g+0.12);
+    this.legR.joint.rotation.x = -Math.max(0, Math.sin(p+Math.PI-0.9))*(0.95*g+0.12);
+
+    // arms counter-swing and hang loose from a permanently half-bent elbow
+    this.armL.root.rotation.x  = -Math.sin(p)*swing*0.7;
+    this.armR.root.rotation.x  = -Math.sin(p+Math.PI)*swing*0.7;
+    this.armL.joint.rotation.x = -0.22 - 0.4*g;
+    this.armR.joint.rotation.x = -0.22 - 0.4*g;
+    this.armL.root.rotation.z  =  0.20 + 0.05*Math.sin(p*0.5);
+    this.armR.root.rotation.z  = -0.20 - 0.05*Math.sin(p*0.5);
+
+    // the hunch deepens into a forward lunge once it has seen you
+    const lean = running ? 0.36 : 0.17;
+    this.body.rotation.x = lerp(this.body.rotation.x, lean, clamp(dt*3,0,1)) + Math.sin(p*2)*0.015*g;
+    this.body.position.y = 1.02 + Math.abs(Math.sin(p))*0.05*g;
+
+    // head stays roughly level despite the lean, and cants over while hunting
+    this.head.rotation.x = -this.body.rotation.x*0.75 + Math.sin(p)*0.04;
+    this.head.rotation.z = running ? -0.26 + Math.sin(p*0.5)*0.15 : Math.sin(p*0.4)*0.07;
+    const halo = running ? 1.0 : 0.62;
+    for (const h of this.halos){
+      h.material.opacity = halo * (0.82 + 0.18*Math.sin(this.stepPhase*3));
+      h.scale.setScalar(0.30 + (running ? 0.08 : 0) + 0.02*Math.sin(this.stepPhase*3));
+    }
   }
 }
 
@@ -940,14 +1180,30 @@ const player = {
   stamina: STAM_MAX,
   battery: BATT_MAX,
   sprinting: false,
+  torch: true,
   bob: 0,
   lastStep: 0,
   restTimer: 0,
   collected: 0
 };
 const keys = Object.create(null);
-addEventListener('keydown', e => { keys[e.code] = true; });
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyF' && !e.repeat) toggleTorch();
+});
 addEventListener('keyup',   e => { keys[e.code] = false; });
+
+// Killing the light saves the battery and shrinks the monster's sight radius, at the
+// cost of not being able to see the maze you are running through.
+function toggleTorch(){
+  if (state !== 'play') return;
+  if (player.battery <= 0){ showHint('THE BATTERY IS DEAD'); return; }
+  player.torch = !player.torch;
+  sfx && sfx.click(player.torch);
+  buzz(12);
+  torchBtn.classList.toggle('off', !player.torch);
+  showHint(player.torch ? 'TORCH ON' : 'TORCH OFF  —  HARDER TO SEE, HARDER TO SPOT');
+}
 
 function playerBlocked(x,z){
   const r = PLAYER_R;
@@ -1004,11 +1260,12 @@ function updatePlayer(dt){
   const bobY = Math.abs(Math.sin(player.bob)) * amp;
   const bobX = Math.sin(player.bob*0.5) * amp * 0.6;
 
-  // --- flashlight battery ---
-  player.battery = Math.max(0, player.battery - BATT_DRAIN*dt);
-  const low = player.battery < 18;
+  // --- flashlight battery (only burns while the torch is actually on) ---
+  if (player.torch) player.battery = Math.max(0, player.battery - BATT_DRAIN*dt);
+  if (player.battery <= 0) player.torch = false;
+  const low = player.torch && player.battery < 18;
   const flicker = low ? (Math.random() < 0.06 ? rnd(0.15,0.5) : rnd(0.8,1)) : 1;
-  const charge = player.battery > 0 ? clamp(player.battery/25, 0.25, 1) : 0;
+  const charge = (player.torch && player.battery > 0) ? clamp(player.battery/25, 0.25, 1) : 0;
   // A wall in the lamp's face would clip the whole screen to white, which is both ugly and
   // blinding on a phone. Ease the beam down as the player closes on one, the way a real
   // torch's hotspot stops reading as detail when you press it against concrete.
@@ -1019,9 +1276,9 @@ function updatePlayer(dt){
       break;
     }
   }
-  flashlight.intensity = 26 * charge * flicker * nearDim + (player.battery > 0 ? 0 : 0.7);
+  flashlight.intensity = 26 * charge * flicker * nearDim + (charge > 0 ? 0 : 0.55);
   spill.intensity      = 3.5 * charge * flicker * clamp(nearDim*1.4, 0.3, 1);
-  ambient.intensity    = player.battery > 0 ? 0.09 : 0.03;
+  ambient.intensity    = charge > 0 ? 0.09 : 0.035;
 
   // --- pickups, and the two shared lights that follow the nearest ones ---
   const nearby = [];
@@ -1097,6 +1354,7 @@ function newGame(){
   player.vel.set(0,0,0);
   player.stamina = STAM_MAX; player.battery = BATT_MAX;
   player.bob = 0; player.lastStep = 0; player.restTimer = 0; player.collected = 0;
+  player.torch = true; torchBtn.classList.remove('off');
 
   buildWorld(spawnTile);
 
@@ -1143,6 +1401,7 @@ function tick(){
     if (IS_TOUCH) camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ');
     autoScale(dt);
     updatePlayer(dt);
+    updateDust(dt);
     const s = monster.update(dt, player);
 
     // --- proximity feedback: red vignette pulse, heartbeat, camera shake ---
@@ -1161,8 +1420,9 @@ function tick(){
     if (sfx) sfx.setAmbient(lerp(0.35, 0.75, prox));
 
     // exit glow breathes slightly so it reads as "alive" once you are close
-    const el = world.userData.exitLight;
+    const el = world.userData.exitLight, eh = world.userData.halo;
     if (el) el.intensity = 1.6 + Math.sin(clock.elapsed*1.7)*0.45;
+    if (eh) eh.material.opacity = 0.44 + Math.sin(clock.elapsed*1.7)*0.12;
 
     // --- win / lose ---
     if (Math.hypot(player.pos.x - exitPos.x, player.pos.z - exitPos.z) < 1.6) endRun(true);
@@ -1172,6 +1432,7 @@ function tick(){
     ui.stamina.style.width = (player.stamina/STAM_MAX*100) + '%';
     ui.battery.style.width = (player.battery/BATT_MAX*100) + '%';
     ui.battery.style.background = player.battery < 18 ? '#c05a3a' : '#d8c56a';
+    ui.battery.style.opacity = player.torch ? '1' : '.35';   // dimmed while the torch is off
     ui.clock.textContent = fmtTime(clock.elapsed);
   }
 
@@ -1214,6 +1475,7 @@ document.getElementById('resumeBtn').onclick = beginPlay;
 document.getElementById('retryBtn').onclick  = () => { newGame(); beginPlay(); };
 document.getElementById('againBtn').onclick  = () => { newGame(); beginPlay(); };
 document.getElementById('pauseBtn').onclick  = pauseGame;
+torchBtn.onclick = toggleTorch;
 
 controls.addEventListener('unlock', () => { if (!IS_TOUCH) pauseGame(); });
 // backgrounding the tab (a call, a notification, the home button) pauses rather than
@@ -1224,9 +1486,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden){ paus
 addEventListener('resize', applyViewport);
 addEventListener('orientationchange', () => { applyViewport(); setTimeout(applyViewport, 350); });
 
+document.getElementById('grain').style.backgroundImage = 'url(' + grainDataURL() + ')';
+
 if (IS_TOUCH){
   document.getElementById('controlHint').innerHTML =
-    'LEFT THUMB MOVE &nbsp;·&nbsp; RIGHT THUMB LOOK &nbsp;·&nbsp; PUSH THE STICK TO SPRINT';
+    'LEFT THUMB MOVE &nbsp;·&nbsp; RIGHT THUMB LOOK &nbsp;·&nbsp; PUSH TO SPRINT &nbsp;·&nbsp; ⬤ TORCH';
   document.getElementById('startBtn').textContent = 'TAP TO ENTER';
 }
 
