@@ -2541,11 +2541,16 @@ function boardCorners() {
 }
 
 var _fitV = new TH.Vector3();
+var _fitSaved = new TH.Vector3();
 
 /* Distance at which the board fills `fill` of the viewport at this tilt. */
 function computeFitRadius(phi, theta, fill) {
   var corners = boardCorners();
   var r = 14.2, i, k;
+  // This probes by moving the real camera, so stash and restore its transform:
+  // a pointer event arriving between a resize and the next frame would
+  // otherwise raycast through a camera parked at the probe position.
+  _fitSaved.copy(camera.position);
   for (k = 0; k < 3; k++) {
     var sp = Math.sin(phi), cp = Math.cos(phi);
     camera.position.set(r * sp * Math.sin(theta), r * cp, r * sp * Math.cos(theta));
@@ -2559,6 +2564,9 @@ function computeFitRadius(phi, theta, fill) {
     if (maxN < 1e-4) break;
     r = r * (maxN / fill);
   }
+  camera.position.copy(_fitSaved);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld(true);
   return Math.max(8, Math.min(70, r));
 }
 
