@@ -175,9 +175,29 @@ input[type=color]::-webkit-color-swatch{border:none;border-radius:6px}
   color:var(--ink-dim);text-transform:uppercase;animation:breathe 2.6s ease-in-out infinite}
 @keyframes breathe{0%,100%{opacity:.35}50%{opacity:1}}
 
+/* ---------- connection indicator ------------------------------------------ */
+.netpill{display:none;align-items:center;gap:7px;padding:8px 13px;border-radius:99px;
+  background:var(--panel);border:1px solid var(--line);font-size:11px;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--ink-dim);white-space:nowrap;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.netpill.on{display:flex}
+.netdot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:0 0 auto}
+.netpill.warn{border-color:rgba(232,176,75,.5);color:var(--accent)}
+.netpill.warn .netdot{background:var(--accent);animation:netblink .9s ease-in-out infinite}
+.netpill.lost{border-color:rgba(217,101,63,.6);color:var(--danger)}
+.netpill.lost .netdot{background:var(--danger)}
+@keyframes netblink{0%,100%{opacity:.25}50%{opacity:1}}
+
 /* ---------- network code boxes -------------------------------------------- */
+.lead{margin:0 0 18px;font-size:13px;line-height:1.6;color:var(--ink-dim);text-align:center}
+.lead.err{color:var(--danger);margin-top:14px}
+.step{margin-bottom:22px}
+.step:last-of-type{margin-bottom:12px}
+.btn.big{padding:18px 20px;font-size:15px}
+.btn.tiny{font-size:10px;padding:9px;letter-spacing:.14em}
+.codebox[hidden]{display:none}
 .codebox{
-  width:100%;height:96px;resize:none;padding:11px 13px;border-radius:11px;
+  width:100%;height:78px;resize:none;padding:11px 13px;border-radius:11px;
   background:rgba(0,0,0,.32);border:1px solid var(--line);color:var(--ink-dim);
   font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;
   line-height:1.45;word-break:break-all;margin-bottom:9px;
@@ -378,63 +398,62 @@ input[type=color]::-webkit-color-swatch{border:none;border-radius:6px}
   <!-- ===================== ONLINE (LAN) ===================== -->
   <section class="screen" id="screen-online">
     <div class="panel">
-      <h2 class="head">Play On Two Devices</h2>
-      <div class="prose" style="margin-bottom:18px">
-        <p>Both devices stay on the same Wi&#8209;Fi. There is no server: the two
-        phones talk straight to each other. To introduce them, one device shows a
-        code and the other pastes it back &mdash; send it over any chat app.</p>
-      </div>
+      <h2 class="head">Two Devices</h2>
+      <p class="lead">Same Wi&#8209;Fi. One of you starts, the other joins with the
+      link. Moves then travel straight between the phones.</p>
       <div class="stagger">
-        <button class="btn primary" id="btn-host"><span>Host a Game</span></button>
+        <button class="btn primary" id="btn-host"><span>Start a Game</span></button>
         <button class="btn" id="btn-join"><span>Join a Game</span></button>
         <button class="btn ghost" data-go="play"><span>Back</span></button>
       </div>
-      <p class="prose" id="online-unsupported" style="display:none;margin-top:14px">
-        This browser will not allow a direct connection from a file opened this
-        way. Serve the page over http (or https) and try again.
+      <p class="lead err" id="online-unsupported" style="display:none">
+        This browser will not open a direct connection from a page loaded this
+        way. Serve the file over http, or use a different browser.
       </p>
     </div>
   </section>
 
+  <!-- Host: one action, then wait for the reply. -->
   <section class="screen" id="screen-host">
-    <div class="panel wide">
-      <h2 class="head">Hosting</h2>
-      <div class="scroll">
-        <div class="section-label">Step 1 &mdash; send this code to the other device</div>
-        <textarea class="codebox" id="host-offer" readonly placeholder="Preparing&hellip;"></textarea>
-        <div class="row" style="margin-bottom:14px">
-          <button class="btn small" id="host-copy"><span>Copy code</span></button>
-        </div>
-        <div class="section-label">Step 2 &mdash; paste their reply here</div>
-        <textarea class="codebox" id="host-answer" placeholder="Paste the reply code"></textarea>
-        <div class="row">
-          <button class="btn small" id="host-paste"><span>Paste</span></button>
-          <button class="btn small primary" id="host-connect"><span>Connect</span></button>
-        </div>
-        <p class="netstatus" id="host-status">Waiting for the other device.</p>
+    <div class="panel">
+      <h2 class="head">Your Invite</h2>
+      <div class="step" id="host-step1">
+        <p class="lead">Send this to the other phone.</p>
+        <button class="btn primary big" id="host-share"><span>Share Invite</span></button>
+        <button class="btn" id="host-copy"><span>Copy Invite</span></button>
+        <button class="btn ghost tiny" id="host-toggle"><span>Show the raw code</span></button>
+        <textarea class="codebox" id="host-offer" readonly hidden></textarea>
       </div>
-      <button class="btn ghost" id="host-cancel" style="margin-top:14px"><span>Cancel</span></button>
+      <div class="step">
+        <p class="lead">Then paste their reply.</p>
+        <button class="btn" id="host-paste"><span>Paste Reply &amp; Connect</span></button>
+        <textarea class="codebox" id="host-answer" placeholder="…or paste it here"></textarea>
+        <button class="btn ghost tiny" id="host-connect"><span>Connect</span></button>
+      </div>
+      <p class="netstatus" id="host-status">Preparing&hellip;</p>
+      <button class="btn ghost" id="host-cancel"><span>Cancel</span></button>
     </div>
   </section>
 
+  <!-- Guest: usually arrives with the invite already in the URL. -->
   <section class="screen" id="screen-join">
-    <div class="panel wide">
-      <h2 class="head">Joining</h2>
-      <div class="scroll">
-        <div class="section-label">Step 1 &mdash; paste the host's code</div>
-        <textarea class="codebox" id="join-offer" placeholder="Paste the code from the host"></textarea>
-        <div class="row" style="margin-bottom:14px">
-          <button class="btn small" id="join-paste"><span>Paste</span></button>
-          <button class="btn small primary" id="join-go"><span>Continue</span></button>
-        </div>
-        <div class="section-label">Step 2 &mdash; send this reply back</div>
-        <textarea class="codebox" id="join-answer" readonly placeholder="Your reply appears here"></textarea>
-        <div class="row">
-          <button class="btn small" id="join-copy"><span>Copy reply</span></button>
-        </div>
-        <p class="netstatus" id="join-status">Waiting for the host's code.</p>
+    <div class="panel">
+      <h2 class="head">Join</h2>
+      <div class="step" id="join-step1">
+        <p class="lead">Paste the invite you were sent.</p>
+        <button class="btn primary" id="join-paste"><span>Paste Invite</span></button>
+        <textarea class="codebox" id="join-offer" placeholder="…or paste it here"></textarea>
+        <button class="btn ghost tiny" id="join-go"><span>Continue</span></button>
       </div>
-      <button class="btn ghost" id="join-cancel" style="margin-top:14px"><span>Cancel</span></button>
+      <div class="step" id="join-step2" hidden>
+        <p class="lead">Send this reply back. The game starts on its own.</p>
+        <button class="btn primary big" id="join-share"><span>Share Reply</span></button>
+        <button class="btn" id="join-copy"><span>Copy Reply</span></button>
+        <button class="btn ghost tiny" id="join-toggle"><span>Show the raw code</span></button>
+        <textarea class="codebox" id="join-answer" readonly hidden></textarea>
+      </div>
+      <p class="netstatus" id="join-status">Waiting for an invite.</p>
+      <button class="btn ghost" id="join-cancel"><span>Cancel</span></button>
     </div>
   </section>
 
@@ -560,6 +579,16 @@ input[type=color]::-webkit-color-swatch{border:none;border-radius:6px}
         under the board.</p>
         <p><b>Views.</b> The eye button swaps between the angled three-quarter view and
         a straight top-down view.</p>
+        <p><b>Playing on two devices.</b> Both phones need to be on the same
+        Wi&#8209;Fi. One taps <b>Start a Game</b> and shares the invite; the other
+        opens it, and its reply goes back the same way. After that the phones talk
+        directly to each other &mdash; there is no server in the middle and nothing
+        leaves your network.</p>
+        <p>The invite is long because it carries the whole connection inside it.
+        That is the price of having no server: a short code like <b>4KJ29P</b> is
+        only a label, and something has to be holding the connection behind that
+        label for the other phone to look up. Since you tap the invite rather than
+        type it, its length never has to be seen.</p>
       </div>
       <button class="btn ghost" data-go="main" style="margin-top:16px"><span>Back</span></button>
     </div>
@@ -621,6 +650,7 @@ input[type=color]::-webkit-color-swatch{border:none;border-radius:6px}
       <div class="turn-pill"><span class="dot" id="turn-dot"></span><span id="turn-text">Light to move</span></div>
       <div class="spacer"></div>
       <div class="score"><span>Taken</span><b id="score-light">0</b><span>&middot;</span><b id="score-dark">0</b></div>
+      <div class="netpill" id="netpill"><span class="netdot"></span><span id="nettext">Linked</span></div>
       <button class="icon-btn" id="btn-view" title="Toggle camera view">&#128065;</button>
       <button class="icon-btn" id="btn-fs" title="Fullscreen" aria-label="Toggle fullscreen"></button>
     </div>
@@ -3623,8 +3653,58 @@ function cancelAi() {
 
 var net = {
   pc: null, ch: null, role: null, connected: false,
-  mySide: SIDE_LIGHT, applyingRemote: false
+  mySide: SIDE_LIGHT, applyingRemote: false,
+  graceTimer: null, pingTimer: null, lastSeen: 0, wobbling: false
 };
+
+/* A WebRTC connection reports `disconnected` for any brief interruption — a
+ * lost packet, a phone stepping between Wi-Fi bands — and recovers by itself
+ * seconds later. Treating that as the end of the game ends perfectly good
+ * games, so a wobble gets a grace period and only a sustained outage counts.
+ *
+ * The keepalive matters just as much: a game of draughts can sit silent for
+ * minutes while someone thinks, and NAT mappings for an idle UDP flow are
+ * commonly dropped after about thirty seconds. A small ping keeps the path
+ * open. */
+var NET_GRACE_MS = 15000;      // how long a wobble may last before giving up
+var NET_PING_MS = 4000;        // keepalive cadence
+var NET_SILENCE_MS = 20000;    // nothing heard at all: treat as a wobble
+
+function netStartGrace(why) {
+  if (net.graceTimer || !net.connected) return;
+  net.wobbling = true;
+  updateNetIndicator();
+  net.graceTimer = setTimeout(function () {
+    net.graceTimer = null;
+    onNetDropped(why);
+  }, NET_GRACE_MS);
+}
+
+function netClearGrace() {
+  if (net.graceTimer) { clearTimeout(net.graceTimer); net.graceTimer = null; }
+  if (net.wobbling) { net.wobbling = false; updateNetIndicator(); }
+}
+
+function netHandleState(state) {
+  if (state === 'connected' || state === 'completed') { netClearGrace(); return; }
+  if (state === 'disconnected' || state === 'failed') { netStartGrace(state); return; }
+  if (state === 'closed') { netClearGrace(); onNetDropped('closed'); }
+}
+
+function netStartKeepalive() {
+  netStopKeepalive();
+  net.lastSeen = Date.now();
+  net.pingTimer = setInterval(function () {
+    netSend({ t: 'ping' });
+    // Nothing heard for a long stretch is itself a symptom, even while the
+    // connection still claims to be up.
+    if (Date.now() - net.lastSeen > NET_SILENCE_MS) netStartGrace('silence');
+  }, NET_PING_MS);
+}
+
+function netStopKeepalive() {
+  if (net.pingTimer) { clearInterval(net.pingTimer); net.pingTimer = null; }
+}
 
 function netSupported() {
   return typeof RTCPeerConnection !== 'undefined' && window.isSecureContext !== false;
@@ -3696,18 +3776,18 @@ function waitForIce(pc) {
 
 function netNewPeer() {
   var pc = new RTCPeerConnection({ iceServers: [] });
-  pc.onconnectionstatechange = function () {
-    if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected' ||
-        pc.connectionState === 'closed') {
-      onNetDropped();
-    }
-  };
+  pc.onconnectionstatechange = function () { netHandleState(pc.connectionState); };
+  // Older WebKit reports through the ICE state rather than the connection one.
+  pc.oniceconnectionstatechange = function () { netHandleState(pc.iceConnectionState); };
   return pc;
 }
 
 function wireChannel() {
   net.ch.onopen = function () {
     net.connected = true;
+    netClearGrace();
+    netStartKeepalive();
+    updateNetIndicator();
     if (net.role === 'host') {
       netSend({ t: 'hello', rules: { forced: settings.forcedCapture } });
       startOnlineGame();
@@ -3715,6 +3795,9 @@ function wireChannel() {
   };
   net.ch.onclose = onNetDropped;
   net.ch.onmessage = function (ev) {
+    // Any traffic at all proves the path is alive, so a wobble ends here.
+    net.lastSeen = Date.now();
+    netClearGrace();
     var msg;
     try { msg = JSON.parse(ev.data); } catch (e) { return; }
     handleNetMessage(msg);
@@ -3729,6 +3812,7 @@ function netSend(obj) {
 
 function handleNetMessage(msg) {
   if (!msg || !msg.t) return;
+  if (msg.t === 'ping') return;                 // keepalive; arrival was the point
   if (msg.t === 'hello') {
     // The host owns the rules so both sides validate moves identically.
     if (msg.rules) settings.forcedCapture = !!msg.rules.forced;
@@ -3754,9 +3838,13 @@ function handleNetMessage(msg) {
   }
 }
 
-function onNetDropped() {
+function onNetDropped(why) {
   if (!net.connected) return;
   net.connected = false;
+  net.wobbling = false;
+  netClearGrace();
+  netStopKeepalive();
+  updateNetIndicator();
   if (ui.inGame && !game.over) {
     toast('The other device disconnected');
     finishGame(null, 'the connection was lost');
@@ -3770,7 +3858,10 @@ function netCloseIfIdle() {
 }
 
 function netClose() {
+  netClearGrace();
+  netStopKeepalive();
   net.connected = false;
+  net.wobbling = false;
   if (net.ch) { try { net.ch.close(); } catch (e) {} }
   if (net.pc) { try { net.pc.close(); } catch (e) {} }
   net.ch = null; net.pc = null; net.role = null;
@@ -4048,6 +4139,7 @@ function newGame(mode, level) {
   ui.paused = false;
   hideAllScreens();
   showHud(true);
+  updateNetIndicator();
   cam.drifting = false;
   // Face the board square-on: the title-screen drift, or an earlier orbit,
   // would otherwise leave a new game viewed from whatever angle it stopped at.
@@ -4516,65 +4608,199 @@ function pasteInto(el, statusId) {
   } else { el.focus(); netStatus(statusId, 'Paste into the box above.'); }
 }
 
+/* An invite is the page's own URL with the connection details in the fragment.
+ * Nobody reads it, so its length stops mattering — you tap it. A genuinely
+ * short code (the seven characters you would type by hand) is not possible
+ * without a server to store the connection behind that code; see the note in
+ * How to Play. */
+function inviteLink(code, kind) {
+  var base = location.href.split('#')[0];
+  return base + '#' + (kind || 'j') + '=' + code;
+}
+
+function shareOrCopy(text, statusId, label) {
+  if (navigator.share) {
+    navigator.share({ title: 'Kingsrow', text: label, url: text })
+      .then(function () { netStatus(statusId, 'Sent.', 'ok'); })
+      .catch(function () { /* dismissed; leave the status alone */ });
+    return;
+  }
+  copyText(text, statusId, label + ' copied — send it over.');
+}
+
+function copyText(text, statusId, okMsg) {
+  if (!text) return;
+  function fallback() {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); netStatus(statusId, okMsg, 'ok'); }
+    catch (e) { netStatus(statusId, 'Copying is blocked here — show the raw code and copy it by hand.'); }
+    document.body.removeChild(ta);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text)
+      .then(function () { netStatus(statusId, okMsg, 'ok'); })
+      .catch(fallback);
+  } else fallback();
+}
+
+function pasteInto(el, statusId, then) {
+  function ok(t) {
+    el.value = t;
+    netStatus(statusId, 'Pasted.', 'ok');
+    if (then) then();
+  }
+  if (navigator.clipboard && navigator.clipboard.readText) {
+    navigator.clipboard.readText().then(ok).catch(function () {
+      el.hidden = false; el.focus();
+      netStatus(statusId, 'Paste it into the box, then press Continue.');
+    });
+  } else {
+    el.hidden = false; el.focus();
+    netStatus(statusId, 'Paste it into the box, then press Continue.');
+  }
+}
+
+/* Accepts a bare code or a full invite link. */
+function codeFromInput(v) {
+  v = (v || '').trim();
+  var hash = v.indexOf('#');
+  if (hash >= 0) v = v.slice(hash + 1);
+  v = v.replace(/^[a-z]=/, '');
+  return v.trim();
+}
+
+function netStatus(id, msg, cls) {
+  var el = $(id);
+  if (!el) return;
+  el.textContent = msg;
+  el.className = 'netstatus' + (cls ? ' ' + cls : '');
+}
+
+function toggleCode(boxId, btnId) {
+  var box = $(boxId), btn = $(btnId);
+  box.hidden = !box.hidden;
+  btn.querySelector('span').textContent = box.hidden ? 'Show the raw code' : 'Hide the raw code';
+  if (!box.hidden) { box.focus(); box.select(); }
+}
+
+function startHosting() {
+  if (!netSupported()) { $('online-unsupported').style.display = ''; return; }
+  showScreen('host');
+  $('host-offer').value = '';
+  $('host-answer').value = '';
+  netStatus('host-status', 'Preparing your invite\u2026');
+  netHost().then(function (code) {
+    $('host-offer').value = inviteLink(code, 'j');
+    netStatus('host-status', 'Send the invite, then paste their reply.');
+  }).catch(function (e) {
+    netStatus('host-status', 'Could not start: ' + e.message, 'err');
+  });
+}
+
+function startJoining(prefill) {
+  if (!netSupported()) { $('online-unsupported').style.display = ''; return; }
+  showScreen('join');
+  $('join-step2').hidden = true;
+  $('join-answer').value = '';
+  $('join-offer').value = prefill || '';
+  netStatus('join-status', prefill ? 'Invite received. Connecting\u2026'
+                                   : 'Paste the invite you were sent.');
+  if (prefill) buildReply();
+}
+
+function buildReply() {
+  var code = codeFromInput($('join-offer').value);
+  if (!code) { netStatus('join-status', 'That invite looks empty.', 'err'); return; }
+  netStatus('join-status', 'Building your reply\u2026');
+  netJoin(code).then(function (answer) {
+    $('join-answer').value = inviteLink(answer, 'r');
+    $('join-step1').hidden = true;
+    $('join-step2').hidden = false;
+    netStatus('join-status', 'Send the reply back — the game starts by itself.', 'ok');
+  }).catch(function (e) {
+    netStatus('join-status', e.message || 'That invite could not be read.', 'err');
+  });
+}
+
+function acceptReply() {
+  var code = codeFromInput($('host-answer').value);
+  if (!code) { netStatus('host-status', 'Paste their reply first.', 'err'); return; }
+  netStatus('host-status', 'Connecting\u2026');
+  netHostAccept(code).then(function () {
+    netStatus('host-status', 'Connected. Starting\u2026', 'ok');
+  }).catch(function (e) {
+    netStatus('host-status', e.message || 'That reply was not accepted.', 'err');
+  });
+}
+
 function wireNetUI() {
-  $('btn-host').addEventListener('click', function () {
-    playSfx('click');
-    if (!netSupported()) { $('online-unsupported').style.display = ''; return; }
-    showScreen('host');
-    $('host-offer').value = '';
-    $('host-answer').value = '';
-    netStatus('host-status', 'Building your code\u2026');
-    netHost().then(function (code) {
-      $('host-offer').value = code;
-      netStatus('host-status', 'Send that code, then paste their reply below.');
-    }).catch(function (e) {
-      netStatus('host-status', 'Could not start hosting: ' + e.message, 'err');
-    });
-  });
+  $('btn-host').addEventListener('click', function () { playSfx('click'); startHosting(); });
+  $('btn-join').addEventListener('click', function () { playSfx('click'); startJoining(''); });
 
-  $('btn-join').addEventListener('click', function () {
-    playSfx('click');
-    if (!netSupported()) { $('online-unsupported').style.display = ''; return; }
-    showScreen('join');
-    $('join-offer').value = '';
-    $('join-answer').value = '';
-    netStatus('join-status', "Paste the host's code, then press Continue.");
+  $('host-share').addEventListener('click', function () {
+    shareOrCopy($('host-offer').value, 'host-status', 'Invite');
   });
-
   $('host-copy').addEventListener('click', function () {
-    copyFrom($('host-offer'), 'host-status', 'Code copied — send it to the other device.');
+    copyText($('host-offer').value, 'host-status', 'Invite copied — send it over.');
   });
-  $('host-paste').addEventListener('click', function () { pasteInto($('host-answer'), 'host-status'); });
-  $('host-connect').addEventListener('click', function () {
-    playSfx('click');
-    netStatus('host-status', 'Connecting\u2026');
-    netHostAccept($('host-answer').value).then(function () {
-      netStatus('host-status', 'Connected. Starting the game\u2026', 'ok');
-    }).catch(function (e) {
-      netStatus('host-status', e.message || 'That code was not accepted.', 'err');
-    });
+  $('host-toggle').addEventListener('click', function () { toggleCode('host-offer', 'host-toggle'); });
+  $('host-paste').addEventListener('click', function () {
+    pasteInto($('host-answer'), 'host-status', acceptReply);
   });
+  $('host-connect').addEventListener('click', function () { playSfx('click'); acceptReply(); });
   $('host-cancel').addEventListener('click', function () {
     playSfx('click'); netClose(); showScreen('online');
   });
 
-  $('join-paste').addEventListener('click', function () { pasteInto($('join-offer'), 'join-status'); });
+  $('join-paste').addEventListener('click', function () {
+    pasteInto($('join-offer'), 'join-status', buildReply);
+  });
+  $('join-go').addEventListener('click', function () { playSfx('click'); buildReply(); });
+  $('join-share').addEventListener('click', function () {
+    shareOrCopy($('join-answer').value, 'join-status', 'Reply');
+  });
   $('join-copy').addEventListener('click', function () {
-    copyFrom($('join-answer'), 'join-status', 'Reply copied — send it back to the host.');
+    copyText($('join-answer').value, 'join-status', 'Reply copied — send it back.');
   });
-  $('join-go').addEventListener('click', function () {
-    playSfx('click');
-    netStatus('join-status', 'Building your reply\u2026');
-    netJoin($('join-offer').value).then(function (code) {
-      $('join-answer').value = code;
-      netStatus('join-status', 'Send that reply back. The game starts by itself.', 'ok');
-    }).catch(function (e) {
-      netStatus('join-status', e.message || 'That code could not be read.', 'err');
-    });
-  });
+  $('join-toggle').addEventListener('click', function () { toggleCode('join-answer', 'join-toggle'); });
   $('join-cancel').addEventListener('click', function () {
     playSfx('click'); netClose(); showScreen('online');
   });
+}
+
+/* Opened from an invite link: skip the menus and go straight to the handshake. */
+function consumeInviteHash() {
+  var h = (location.hash || '').replace(/^#/, '');
+  if (!h) return false;
+  var m = /^([jr])=(.+)$/.exec(h);
+  if (!m) return false;
+  // Clear it so a reload does not try to re-join a spent invitation.
+  try { history.replaceState(null, '', location.href.split('#')[0]); } catch (e) {}
+  if (!netSupported()) return false;
+  ensureAudio();
+  if (m[1] === 'j') { startJoining(m[2]); return true; }
+  // A reply link opened on the host's own phone.
+  showScreen('host');
+  $('host-answer').value = m[2];
+  acceptReply();
+  return true;
+}
+
+/* Shows the state of the link during a networked game: solid while healthy,
+ * blinking while a wobble is being ridden out, red once it is really gone. */
+function updateNetIndicator() {
+  var pill = $('netpill');
+  if (!pill) return;
+  var on = game.mode === 'online' && ui.inGame;
+  pill.classList.toggle('on', on);
+  if (!on) return;
+  pill.classList.toggle('warn', net.wobbling);
+  pill.classList.toggle('lost', !net.connected && !net.wobbling);
+  $('nettext').textContent = net.wobbling ? 'Reconnecting'
+                           : net.connected ? 'Linked' : 'Lost';
 }
 
 function pauseGame() {
@@ -4652,6 +4878,12 @@ function boot() {
   showScreen('title');
 
   wireUI();
+  // An invite link jumps straight past the menus. Both arrival routes matter:
+  // a cold load with the invite in the URL, and — when the game is already
+  // open — a tap that only changes the fragment, which is a same-document
+  // navigation and never re-runs boot().
+  consumeInviteHash();
+  window.addEventListener('hashchange', function () { consumeInviteHash(); });
 
   var canvas = renderer.domElement;
   canvas.addEventListener('pointerdown', onPointerDown);
@@ -4694,6 +4926,9 @@ window.__kingsrow = {
   squareMeshes: squareMeshes, MAT: MAT, isPlayable: isPlayable,
   envParts: envParts, boardParts: boardParts, applyEnvironment: applyEnvironment,
   net: net, netHost: netHost, netJoin: netJoin, netHostAccept: netHostAccept,
+  netHandleState: netHandleState, inviteLink: inviteLink, codeFromInput: codeFromInput,
+  consumeInviteHash: consumeInviteHash, startJoining: startJoining,
+  setGraceMs: function (ms) { NET_GRACE_MS = ms; },
   netSupported: netSupported, packSignal: packSignal, unpackSignal: unpackSignal,
   setZoom: setZoom, setCameraPreset: setCameraPreset,
   humanControlsTest: humanControls,
