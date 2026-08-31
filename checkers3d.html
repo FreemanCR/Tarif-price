@@ -418,7 +418,7 @@ input[type=color]::-webkit-color-swatch{border:none;border-radius:6px}
     <div class="panel">
       <h2 class="head">Your Invite</h2>
       <div class="step" id="host-step1">
-        <p class="lead">Send this to the other phone.</p>
+        <p class="lead" id="host-hint">Send this to the other phone.</p>
         <button class="btn primary big" id="host-share"><span>Share Invite</span></button>
         <button class="btn" id="host-copy"><span>Copy Invite</span></button>
         <button class="btn ghost tiny" id="host-toggle"><span>Show the raw code</span></button>
@@ -3729,6 +3729,48 @@ function b64ToBytes(b64) {
   return out;
 }
 
+/* An SDP is mostly boilerplate that both browsers already agree on. Only a
+ * handful of fields actually vary, so those are sent and the rest is rebuilt
+ * on arrival — which is most of the difference between a code you can paste
+ * into a message and one you cannot. */
+function packSdp(sdp) {
+  function one(re) { var m = re.exec(sdp); return m ? m[1].trim() : ''; }
+  var cands = sdp.match(/^a=candidate:.+$/gm) || [];
+  return {
+    u: one(/^a=ice-ufrag:(.+)$/m),
+    p: one(/^a=ice-pwd:(.+)$/m),
+    // The fingerprint is 32 bytes written as colon-separated hex; the colons
+    // are pure padding and are put back on the other side.
+    f: one(/^a=fingerprint:sha-256 (.+)$/mi).replace(/:/g, ''),
+    s: one(/^a=setup:(.+)$/m) || 'actpass',
+    m: one(/^a=mid:(.+)$/m) || '0',
+    c: cands.map(function (l) { return l.replace(/^a=candidate:/, ''); })
+  };
+}
+
+function unpackSdp(o) {
+  var fp = (o.f || '').replace(/(..)(?=.)/g, '$1:').toUpperCase();
+  var lines = [
+    'v=0',
+    'o=- 0 0 IN IP4 127.0.0.1',
+    's=-',
+    't=0 0',
+    'a=group:BUNDLE ' + o.m,
+    'a=msid-semantic: WMS',
+    'm=application 9 UDP/DTLS/SCTP webrtc-datachannel',
+    'c=IN IP4 0.0.0.0',
+    'a=ice-ufrag:' + o.u,
+    'a=ice-pwd:' + o.p,
+    'a=fingerprint:sha-256 ' + fp,
+    'a=setup:' + o.s,
+    'a=mid:' + o.m,
+    'a=sctp-port:5000',
+    'a=max-message-size:262144'
+  ];
+  for (var i = 0; i < (o.c || []).length; i++) lines.push('a=candidate:' + o.c[i]);
+  return lines.join('\r\n') + '\r\n';
+}
+
 function packSignal(obj) {
   var json = JSON.stringify(obj);
   if (typeof CompressionStream !== 'undefined') {
@@ -3772,6 +3814,12 @@ function waitForIce(pc) {
     pc.addEventListener('icegatheringstatechange', check);
     setTimeout(done, 3000);
   });
+}
+
+/* Accepts both the trimmed form and a whole SDP, so a code made by an older
+ * copy of the game still works. */
+function signalSdp(sig) {
+  return sig.d ? unpackSdp(sig.d) : sig.sdp;
 }
 
 function netNewPeer() {
@@ -3880,7 +3928,7 @@ function netHost() {
     .then(function (offer) { return net.pc.setLocalDescription(offer); })
     .then(function () { return waitForIce(net.pc); })
     .then(function () {
-      return packSignal({ t: 'offer', sdp: net.pc.localDescription.sdp,
+      return packSignal({ t: 'offer', d: packSdp(net.pc.localDescription.sdp),
                           rules: { forced: settings.forcedCapture } });
     });
 }
@@ -3888,7 +3936,7 @@ function netHost() {
 function netHostAccept(code) {
   return unpackSignal(code).then(function (sig) {
     if (!sig || sig.t !== 'answer') throw new Error('That is the wrong code — paste the reply from the other device.');
-    return net.pc.setRemoteDescription({ type: 'answer', sdp: sig.sdp });
+    return net.pc.setRemoteDescription({ type: 'answer', sdp: signalSdp(sig) });
   });
 }
 
@@ -3901,11 +3949,11 @@ function netJoin(code) {
     if (sig.rules) settings.forcedCapture = !!sig.rules.forced;
     net.pc = netNewPeer();
     net.pc.ondatachannel = function (e) { net.ch = e.channel; wireChannel(); };
-    return net.pc.setRemoteDescription({ type: 'offer', sdp: sig.sdp })
+    return net.pc.setRemoteDescription({ type: 'offer', sdp: signalSdp(sig) })
       .then(function () { return net.pc.createAnswer(); })
       .then(function (ans) { return net.pc.setLocalDescription(ans); })
       .then(function () { return waitForIce(net.pc); })
-      .then(function () { return packSignal({ t: 'answer', sdp: net.pc.localDescription.sdp }); });
+      .then(function () { return packSignal({ t: 'answer', d: packSdp(net.pc.localDescription.sdp) }); });
   });
 }
 
@@ -4613,16 +4661,31 @@ function pasteInto(el, statusId) {
  * short code (the seven characters you would type by hand) is not possible
  * without a server to store the connection behind that code; see the note in
  * How to Play. */
+/* A link is only worth making when this page has an address the other phone
+ * can actually open. Opened from Android's file picker the address is a
+ * content:// URI: a handle to a file on THIS device, meaningless on any other,
+ * and navigating to one carrying a long fragment crashes Chrome's renderer
+ * outright. Same story for file:// and blob:. In those cases the code travels
+ * on its own and the other player pastes it into Join. */
+function canLinkToThisPage() {
+  return location.protocol === 'http:' || location.protocol === 'https:';
+}
+
 function inviteLink(code, kind) {
-  var base = location.href.split('#')[0];
-  return base + '#' + (kind || 'j') + '=' + code;
+  if (!canLinkToThisPage()) return code;
+  return location.href.split('#')[0] + '#' + (kind || 'j') + '=' + code;
 }
 
 function shareOrCopy(text, statusId, label) {
   if (navigator.share) {
-    navigator.share({ title: 'Kingsrow', text: label, url: text })
+    // `url` is only valid for a real URL; a bare code has to go as text or the
+    // share sheet rejects it.
+    var payload = canLinkToThisPage()
+      ? { title: 'Kingsrow', text: label, url: text }
+      : { title: 'Kingsrow', text: text };
+    navigator.share(payload)
       .then(function () { netStatus(statusId, 'Sent.', 'ok'); })
-      .catch(function () { /* dismissed; leave the status alone */ });
+      .catch(function () { /* dismissed, or unsupported: leave the status be */ });
     return;
   }
   copyText(text, statusId, label + ' copied — send it over.');
@@ -4694,7 +4757,10 @@ function startHosting() {
   netStatus('host-status', 'Preparing your invite\u2026');
   netHost().then(function (code) {
     $('host-offer').value = inviteLink(code, 'j');
-    netStatus('host-status', 'Send the invite, then paste their reply.');
+    netStatus('host-status', canLinkToThisPage()
+      ? 'Send the invite, then paste their reply.'
+      : 'Send this code, then paste their reply. They open Join and paste it.');
+    applyInviteWording();
   }).catch(function (e) {
     netStatus('host-status', 'Could not start: ' + e.message, 'err');
   });
@@ -4719,6 +4785,7 @@ function buildReply() {
     $('join-answer').value = inviteLink(answer, 'r');
     $('join-step1').hidden = true;
     $('join-step2').hidden = false;
+    applyInviteWording();
     netStatus('join-status', 'Send the reply back — the game starts by itself.', 'ok');
   }).catch(function (e) {
     netStatus('join-status', e.message || 'That invite could not be read.', 'err');
@@ -4734,6 +4801,24 @@ function acceptReply() {
   }).catch(function (e) {
     netStatus('host-status', e.message || 'That reply was not accepted.', 'err');
   });
+}
+
+/* When there is no shareable address, the buttons say "code" rather than
+ * promising a link that could not work. */
+function applyInviteWording() {
+  var linky = canLinkToThisPage();
+  var word = linky ? 'Invite' : 'Code';
+  var setLabel = function (id, text) {
+    var el = $(id); if (el) el.querySelector('span').textContent = text;
+  };
+  setLabel('host-share', 'Share ' + word);
+  setLabel('host-copy', 'Copy ' + word);
+  setLabel('join-share', 'Share Reply');
+  setLabel('join-copy', 'Copy Reply');
+  var h = $('host-hint');
+  if (h) h.textContent = linky
+    ? 'Send this to the other phone.'
+    : 'Send this code to the other phone. They tap Join, then Paste.';
 }
 
 function wireNetUI() {
@@ -4927,6 +5012,7 @@ window.__kingsrow = {
   envParts: envParts, boardParts: boardParts, applyEnvironment: applyEnvironment,
   net: net, netHost: netHost, netJoin: netJoin, netHostAccept: netHostAccept,
   netHandleState: netHandleState, inviteLink: inviteLink, codeFromInput: codeFromInput,
+  packSdp: packSdp, unpackSdp: unpackSdp, signalSdp: signalSdp, canLinkToThisPage: canLinkToThisPage,
   consumeInviteHash: consumeInviteHash, startJoining: startJoining,
   setGraceMs: function (ms) { NET_GRACE_MS = ms; },
   netSupported: netSupported, packSignal: packSignal, unpackSignal: unpackSignal,
