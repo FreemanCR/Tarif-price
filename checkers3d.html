@@ -1915,6 +1915,15 @@ function mergeGeos(geos) {
   out.setAttribute('position', new TH.BufferAttribute(pos, 3));
   out.setAttribute('normal', new TH.BufferAttribute(nor, 3));
   out.setAttribute('uv', new TH.BufferAttribute(uv, 2));
+  // One draw group per source geometry, so the caller can hand the mesh an
+  // array of materials and colour each part separately. The crown uses this
+  // to keep its disc in the player's colour while the coronet stays gold.
+  var start = 0;
+  for (i = 0; i < list.length; i++) {
+    var n = list[i].attributes.position.count;
+    out.addGroup(start, n, i);
+    start += n;
+  }
   return out;
 }
 
@@ -2367,12 +2376,40 @@ function applyEnvironment() {
   MAT.tableFade.needsUpdate = true;
 }
 
+/* The crown is gold whatever the pieces are made of. Sharing the piece's own
+ * material made a king almost invisible on a light set — the whole point of
+ * the crown is to be spotted at a glance. */
+function buildGoldMaterial() {
+  var glow = currentTheme().pieceEmissive;
+  // Not fully metallic on purpose: metalness 1 has no diffuse term, so against
+  // this scene's modest procedural environment map the crown rendered nearly as
+  // dark as a red piece — measured 67 vs 63 luminance, which is no help at all
+  // when the point is to spot the king. Backing the metalness off and adding a
+  // warm emissive keeps it obviously gold under every theme's lighting.
+  var mat = new TH.MeshStandardMaterial({
+    color: 0xffcb4a, roughness: 0.22, metalness: 0.7,
+    emissive: glow ? 0xffa310 : 0x8a5c00,
+    emissiveIntensity: glow ? 0.75 : 0.55,
+    transparent: true, opacity: 1
+  });
+  mat.envMap = envMap;
+  mat.envMapIntensity = 2.0;
+  return mat;
+}
+
+/* Materials for a crown mesh: [ the disc, the coronet ]. */
+function crownMaterials(side) {
+  return [side === SIDE_LIGHT ? MAT.pieceLight : MAT.pieceDark, MAT.gold];
+}
+
 function applyPieceSet() {
   var set = currentSet();
   if (MAT.pieceLight) MAT.pieceLight.dispose();
   if (MAT.pieceDark) MAT.pieceDark.dispose();
+  if (MAT.gold) MAT.gold.dispose();
   MAT.pieceLight = buildPieceMaterial(SIDE_LIGHT);
   MAT.pieceDark = buildPieceMaterial(SIDE_DARK);
+  MAT.gold = buildGoldMaterial();
 
   var bodyGeo = set.shape === 'ring' ? GEO.ring : GEO.piece;
   var crownGeo = set.shape === 'ring' ? GEO.ringCrown : GEO.crown;
@@ -2383,7 +2420,7 @@ function applyPieceSet() {
     p.crown.geometry = crownGeo;
     p.crown.position.y = set.shape === 'ring' ? PIECE_H * 1.05 : PIECE_H;
     p.body.material = p.side === SIDE_LIGHT ? MAT.pieceLight : MAT.pieceDark;
-    p.crown.material = p.body.material;
+    p.crown.material = crownMaterials(p.side);
     // Glass and neon read better without a heavy contact blob under them.
     p.blob.material.opacity = blobBaseOpacity();
   }
@@ -2419,7 +2456,7 @@ function syncPiecesToBoard() {
     p.group.rotation.set(0, 0, 0);
     p.group.scale.set(1, 1, 1);
     p.body.material = p.side === SIDE_LIGHT ? MAT.pieceLight : MAT.pieceDark;
-    p.crown.material = p.body.material;
+    p.crown.material = crownMaterials(p.side);
     p.crown.visible = p.king;
     p.blob.visible = true;
     p.blob.material.opacity = blobBaseOpacity();
@@ -2721,12 +2758,15 @@ function knockOutPiece(square, from, to) {
   var spinX = (Math.random() - 0.5) * 15, spinZ = (Math.random() - 0.5) * 15;
   var spinY = (Math.random() - 0.5) * 9;
 
-  // Give the victim its own material instance so fading it doesn't fade
-  // every other piece sharing the shared material.
+  // Give the victim its own material instances so fading it doesn't fade
+  // every other piece sharing the shared materials. The crown needs its own
+  // pair, or a captured king would keep the shared gold and fade nothing.
   var mat = victim.body.material.clone();
+  var goldMat = MAT.gold.clone();
   victim.body.material = mat;
-  victim.crown.material = mat;
+  victim.crown.material = [mat, goldMat];
   mat.transparent = true;
+  goldMat.transparent = true;
 
   var dur = 1.25;
   tween(dur, Ease.linear, function (t) {
@@ -2737,15 +2777,18 @@ function knockOutPiece(square, from, to) {
       sz + vz * tt
     );
     victim.group.rotation.set(spinX * tt, spinY * tt, spinZ * tt);
-    mat.opacity = t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45;
+    var fade = t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45;
+    mat.opacity = fade;
+    goldMat.opacity = fade;
   }, function () {
     victim.group.visible = false;
     victim.animating = false;
     victim.group.rotation.set(0, 0, 0);
     mat.dispose();
-    // Restore the shared material for the next time this slot is reused.
+    goldMat.dispose();
+    // Restore the shared materials for the next time this slot is reused.
     victim.body.material = victim.side === SIDE_LIGHT ? MAT.pieceLight : MAT.pieceDark;
-    victim.crown.material = victim.body.material;
+    victim.crown.material = crownMaterials(victim.side);
     victim.blob.visible = true;
   });
 }
