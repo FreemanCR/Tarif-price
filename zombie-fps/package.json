@@ -1,0 +1,14 @@
+{
+  "name": "dead-sector-fps",
+  "version": "1.0.0",
+  "description": "Dead Sector — first-person mobile multiplayer zombie survival shooter (single-file client + one Node server).",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "license": "MIT",
+  "private": true
+}
